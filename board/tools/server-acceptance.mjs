@@ -63,7 +63,7 @@ try {
 
   const page = await fetch(base + '/');
   const pageText = await page.text();
-  check('C0b 首页可打开且为看板页', page.status === 200 && pageText.includes('协作看板'), String(page.status));
+  check('C0b 首页可打开且含设置面板', page.status === 200 && pageText.includes('协作看板') && pageText.includes('提醒器设置'), String(page.status));
 
   const sk = await (await fetch(base + '/api/session')).json();
   const token = sk.token;
