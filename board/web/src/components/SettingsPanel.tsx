@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getSettings, previewAlert, revertSettings, saveSettings } from '../api';
+import { getSettings, getStateSummary, previewAlert, revertSettings, saveSettings } from '../api';
 import type { RemindSettings } from '../types';
 
 type Msg = { text: string; ok: boolean } | null;
@@ -9,6 +9,7 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [revision, setRevision] = useState('');
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
+  const [summary, setSummary] = useState<{ space: string; alertedCount: number; baselineCount: number; recent: string[] }[]>([]);
 
   const load = async () => {
     try {
@@ -16,6 +17,7 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
       setSettings(d.settings);
       setRevision(d.revision);
       setMsg(null);
+      try { setSummary((await getStateSummary()).spaces); } catch { /* 汇总拿不到不影响主流程 */ }
     } catch (e: any) {
       setMsg({ text: '读配置失败：' + e.message, ok: false });
     }
@@ -137,6 +139,21 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
               onChange={(e) => patch({ pushKey: e.target.value })} />
           </div>
         )}
+
+        <details className="summary">
+          <summary>提醒器状态（汇总）</summary>
+          {summary.length === 0 ? (
+            <div className="hint">还没有已提醒记录。</div>
+          ) : (
+            summary.map((s) => (
+              <div key={s.space} className="sumrow">
+                <div className="path">{s.space}</div>
+                <div className="cnt">已提醒 {s.alertedCount} · 基线 {s.baselineCount}</div>
+                <div className="recent">最近：{s.recent.length ? s.recent.join('、') : '—'}</div>
+              </div>
+            ))
+          )}
+        </details>
 
         {msg && <div className={'msg' + (msg.ok ? ' ok' : ' bad')}>{msg.text}</div>}
 

@@ -113,8 +113,25 @@ try {
   const pvBody = await pv.json();
   check('C8 预览写 ctl.json 并等到回执', pv.status === 200 && pvBody.ok === true && JSON.parse(readFileSync(join(remind, 'ctl.json'), 'utf8')).cmd === 'preview', JSON.stringify(pvBody));
 
+  const st0 = await (await fetch(base + '/api/remindme/state')).json();
+  check('C9 state 只给汇总（空 state 也能返回数组）', st0 && Array.isArray(st0.spaces), JSON.stringify(st0).slice(0, 80));
+
+  // 夹具：真实 state 形态——alerted / pushed 是按 id 的对象，baseline 是数组
+  const spaceKey = resolve(space).replace(/\\+$/, '').toLowerCase();
+  const fixture = { version: 1, spaces: {} };
+  fixture.spaces[spaceKey] = {
+    alerted: { '0001': '2026-12-08T10:00:00Z', '0003': '2026-12-08T10:05:00Z' },
+    baseline: ['0001'],
+    lastTotal: 3,
+    pushed: { '0003': '2026-12-08T10:05:01Z' },
+  };
+  writeFileSync(join(remind, 'state.json'), JSON.stringify(fixture, null, 2), 'utf8');
   const st = await (await fetch(base + '/api/remindme/state')).json();
-  check('C9 state 只给汇总（不含 lastSeq 大表）', st && Array.isArray(st.spaces), JSON.stringify(st).slice(0, 80));
+  const row = (st.spaces || []).find((x) => x.space === spaceKey);
+  check('C9b 对象形态的 alerted 计数非零', !!row && row.alertedCount === 2, JSON.stringify(st).slice(0, 120));
+  check('C9c baseline 按数组计数', !!row && row.baselineCount === 1, JSON.stringify(row));
+  check('C9d recent 取到已提醒编号', !!row && row.recent.includes('0003'), JSON.stringify(row && row.recent));
+  check('C9e 不泄漏大表（无 alerted 原对象）', !!row && !('alerted' in row) && !('pushed' in row), 'raw table leaked');
 
   const hashBefore = hashDir(space);
   await fetch(base + '/api/space?p=' + encodeURIComponent(space));

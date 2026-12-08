@@ -134,6 +134,13 @@ input[type='text'], input[type='number'], input[type='password'], select {
 
 .foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; }
 
+.summary { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 10px; }
+.summary > summary { cursor: pointer; font-size: 13px; color: var(--dim); }
+.sumrow { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+.sumrow .path { font-family: Consolas, monospace; color: var(--dim); word-break: break-all; }
+.sumrow .cnt { color: var(--fg); margin-top: 2px; }
+.sumrow .recent { color: var(--dim); }
+
 .msg { font-size: 12px; margin-top: 12px; }
 .msg.ok { color: var(--ok); }
 .msg.bad { color: var(--bad); }

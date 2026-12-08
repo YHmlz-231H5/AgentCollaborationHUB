@@ -83,15 +83,33 @@ function spacesPayload() {
   return { spaces: spaces, revision: revisionOf() };
 }
 
+// state.json 里 alerted / pushed 是「按 id 的对象」（detect.ps1 里是 ordered hashtable），
+// baseline 是数组。两种形态都要能数，否则有真实 state 后计数会一直是 0。
+function countOf(v) {
+  if (Array.isArray(v)) return v.length;
+  if (v && typeof v === 'object') return Object.keys(v).length;
+  return 0;
+}
+
+function recentOf(v, n) {
+  if (Array.isArray(v)) return v.slice(-n);
+  if (v && typeof v === 'object') return Object.keys(v).slice(-n);
+  return [];
+}
+
 function stateSummary() {
   const st = readJson(STATE) || {};
   const spacesMap = st.spaces || {};
   const out = [];
   for (const k of Object.keys(spacesMap)) {
     const v = spacesMap[k] || {};
-    const alerted = Array.isArray(v.alerted) ? v.alerted : [];
-    const baseline = Array.isArray(v.baseline) ? v.baseline : [];
-    out.push({ space: k, alertedCount: alerted.length, baselineCount: baseline.length, recent: alerted.slice(-10) });
+    out.push({
+      space: k,
+      alertedCount: countOf(v.alerted),
+      baselineCount: countOf(v.baseline),
+      pushedCount: countOf(v.pushed),
+      recent: recentOf(v.alerted, 10),
+    });
   }
   return { spaces: out };
 }

@@ -77,7 +77,7 @@ board/
     dist/                    # 构建产物（gitignore）
   tools/snapshot.mjs         # 快照生成器（零依赖，服务复用其 buildSpace）
   tools/acceptance.ps1       # P0 验收 11 条
-  tools/server-acceptance.mjs# API 验收 16 条
+  tools/server-acceptance.mjs# API 验收 20 条
   out/                       # 快照与日志（gitignore）
 ```
 
