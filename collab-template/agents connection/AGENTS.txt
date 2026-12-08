@@ -1,0 +1,3 @@
+# operator = 操作员，奇数编号；reviewer = 审核员，偶数编号
+operator
+reviewer

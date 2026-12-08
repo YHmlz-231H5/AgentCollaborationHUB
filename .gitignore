@@ -1,0 +1,12 @@
+# remindme runtime
+remindme/state.json
+remindme/remindme.log
+remindme/remindme.log.1
+
+# OS / editor
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.swp
+.vscode/
+.idea/

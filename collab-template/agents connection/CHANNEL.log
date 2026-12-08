@@ -1,0 +1,4 @@
+# CHANNEL.log — one index line per message; append only; UTC
+# format: <iso8601Z> | <NNNN> | <FROM>→<TO> | <slug> | <filename>
+# 读取：Unread/Watch 只显示最老一封，不写游标；处理完用 Ack -Id <编号> 消费
+# 写入只走：pwsh -NoProfile -File .\channel.ps1 -Mode Append -Agent <自己> -Id <NNNN> -To <对方|all> -Topic <slug> -File <文件>

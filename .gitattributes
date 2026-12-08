@@ -1,0 +1,6 @@
+# 默认按文本处理
+* text=auto
+
+# 通道索引/游标必须是原样字节：禁止 Git 做换行规范化（BOM/CRLF 会破坏解析）
+CHANNEL.log -text
+.offset-* -text

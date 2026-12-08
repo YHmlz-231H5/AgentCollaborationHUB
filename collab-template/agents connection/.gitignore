@@ -1,0 +1,10 @@
+# 游标（本地状态，不入库；换机器用 Init -Force 对齐）
+.offset-*
+
+# 写锁/监听/自测的运行产物（脚本本身要入库）
+.channel.lock
+.watch-*.lock
+.watch-*.pid
+.heartbeat-*
+.selftest-*
+*.log.tmp
