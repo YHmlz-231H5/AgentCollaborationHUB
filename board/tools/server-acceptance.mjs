@@ -157,6 +157,33 @@ try {
   const addBadBody = await addBad.json();
   const stillOne = JSON.parse(readFileSync(settingsPath, 'utf8')).spaces.length === 1;
   check('C14 不可达空间被拒且文件未变', addBad.status === 400 && stillOne && JSON.stringify(addBadBody).includes('CHANNEL.log'), JSON.stringify(addBadBody).slice(0, 120));
+
+  // ---- SSE 实时推送 ----
+  const sse = await (async () => {
+    const res = await fetch(base + '/api/events');
+    const ct = res.headers.get('content-type') || '';
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    let triggered = false;
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      if (!triggered && buf.indexOf('event: ready') >= 0) {
+        triggered = true;
+        writeFileSync(join(space, 'agents connection', 'CHANNEL.log'),
+          '2026-12-08T11:00:00Z | 0011 | operator' + String.fromCharCode(0x2192) + 'reviewer | sse | sse-test.md' + '\n',
+          { flag: 'a' });
+      }
+      if (buf.indexOf('event: dirty') >= 0) break;
+    }
+    try { await reader.cancel(); } catch (e) { }
+    return { ct: ct, buf: buf, triggered: triggered };
+  })();
+  check('C15 SSE 头与 ready 事件', sse.ct.includes('text/event-stream') && sse.buf.indexOf('event: ready') >= 0, sse.ct);
+  check('C16 CHANNEL.log 变更推送 dirty', sse.buf.indexOf('event: dirty') >= 0 && sse.buf.indexOf('spaceA') >= 0, sse.buf.slice(0, 160));
 } catch (e) {
   fail++; console.log('[FAIL] 异常 :: ' + e.message);
 } finally {

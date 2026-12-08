@@ -6,7 +6,7 @@
 
 ## 技术栈
 
-- 后端：`node:http` 零依赖（`server/server.mjs`），只绑 127.0.0.1
+- 后端：`node:http` 零依赖（`server/server.mjs`），只绑 127.0.0.1；变更用 SSE 推送，前端 60 秒轮询兜底
 - 前端：Vite + React + TypeScript（`web/`），样式用 CSS 变量，不引 UI 框架
 - 解析：`tools/snapshot.mjs` 一份实现，快照与服务共用
 
@@ -42,6 +42,7 @@ pwsh -NoProfile -File tools/acceptance.ps1   # 11 条
 | GET | `/` | 构建产物（缺失时回退过渡页） |
 | GET | `/assets/<文件名>` | 构建资源；只允许 `[A-Za-z0-9._-]`，禁止穿越 |
 | GET | `/api/session` | 一次性 token（写操作放 `x-hub-token`） |
+| GET | `/api/events` | **SSE**：CHANNEL.log / settings / state 一变就推 `dirty`；25 秒心跳 |
 | GET | `/api/spaces` | 空间列表 + 状态/条数/时长/最近活动 |
 | GET | `/api/space?p=` | 单空间时间线 + 信件正文（必须在 settings.spaces 白名单内） |
 | GET | `/api/remindme/settings` | 配置 + revision |
@@ -78,13 +79,13 @@ board/
     dist/                    # 构建产物（gitignore）
   tools/snapshot.mjs         # 快照生成器（零依赖，服务复用其 buildSpace）
   tools/acceptance.ps1       # P0 验收 11 条
-  tools/server-acceptance.mjs# API 验收 23 条
+  tools/server-acceptance.mjs# API 验收 25 条
   out/                       # 快照与日志（gitignore）
 ```
 
 ## 尚未做
 
-- SSE 刷新（现在 15 秒轮询；CHANNEL 变更不频繁，够用）。
+- 服务端弹目录选择器回填路径（现在靠粘贴 + 扫描；评审认为够用）。
 - P4：视觉打磨。
 
 ## 边界

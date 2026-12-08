@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSpace, listSpaces } from './api';
 import type { Letter, SpaceDetail, SpaceSummary } from './types';
 import SettingsPanel from './components/SettingsPanel';
 
-const REFRESH_MS = 15000;
+// SSE 负责实时刷新；这个间隔只是兜底（EventSource 断线或不支持时）
+const FALLBACK_REFRESH_MS = 60000;
 
 export default function App() {
   const [spaces, setSpaces] = useState<SpaceSummary[]>([]);
@@ -13,6 +14,8 @@ export default function App() {
   const [letter, setLetter] = useState<Letter | null>(null);
   const [cfgOpen, setCfgOpen] = useState(false);
   const [connError, setConnError] = useState('');
+  const [live, setLive] = useState(false);
+  const activeRef = useRef<string | null>(null);
 
   const loadSpaces = useCallback(async () => {
     try {
@@ -38,15 +41,36 @@ export default function App() {
 
   useEffect(() => {
     void loadSpaces();
-    const t = setInterval(() => void loadSpaces(), REFRESH_MS);
+    const t = setInterval(() => void loadSpaces(), FALLBACK_REFRESH_MS);
     return () => clearInterval(t);
   }, [loadSpaces]);
 
+  // SSE：CHANNEL.log / settings / state 一变就刷（合并 150ms，避免抖动）
   useEffect(() => {
+    let timer: number | undefined;
+    const es = new EventSource('/api/events');
+    es.addEventListener('ready', () => setLive(true));
+    es.addEventListener('dirty', () => {
+      setLive(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void loadSpaces();
+        if (activeRef.current) void loadDetail(activeRef.current);
+      }, 150);
+    });
+    es.onerror = () => setLive(false);  // EventSource 会自己重连（服务端 retry: 3000）
+    return () => {
+      window.clearTimeout(timer);
+      es.close();
+    };
+  }, [loadSpaces, loadDetail]);
+
+  useEffect(() => {
+    activeRef.current = activePath;
     if (!activePath) return;
     void loadDetail(activePath);
     setLetter(null);
-    const t = setInterval(() => void loadDetail(activePath), REFRESH_MS);
+    const t = setInterval(() => void loadDetail(activePath), FALLBACK_REFRESH_MS);
     return () => clearInterval(t);
   }, [activePath, loadDetail]);
 
@@ -59,6 +83,9 @@ export default function App() {
         <span className="meta">
           {connError ? connError : '空间 ' + spaces.length + ' 个 · 只读 · revision ' + revision}
         </span>
+        <span className={'live' + (live ? ' on' : '')} title={live ? 'SSE 实时刷新中' : 'SSE 未连上，退回 60 秒轮询'}>
+          <i />{live ? '实时' : '轮询'}
+        </span>
         <button onClick={() => setCfgOpen(true)}>提醒器设置</button>
       </header>
 
@@ -69,7 +96,10 @@ export default function App() {
             <div
               key={s.path}
               className={'space' + (s.path === activePath ? ' on' : '')}
+              role="button"
+              tabIndex={0}
               onClick={() => setActivePath(s.path)}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActivePath(s.path); } }}
             >
               <div className="n">{s.name}</div>
               <div className="s">
@@ -96,7 +126,10 @@ export default function App() {
                 <div
                   key={e.file}
                   className={'row' + (letter?.file === e.file ? ' on' : '')}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setLetter(e)}
+                  onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setLetter(e); } }}
                 >
                   <span className="id">{e.id}</span>
                   <span className={'type t-' + e.type}>{e.type}</span>

@@ -2,7 +2,7 @@
 // P1 后端骨架（零依赖）：只读协作空间 + 提醒器配置面 + ctl 预览。
 // 端口默认 8787，只绑 127.0.0.1；写操作需要一次性 token。
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync, existsSync, statSync, copyFileSync, renameSync, unlinkSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, statSync, copyFileSync, renameSync, unlinkSync, mkdirSync, readdirSync, watch } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
@@ -97,6 +97,79 @@ function recentOf(v, n) {
   return [];
 }
 
+// ---------------- SSE：变更推送 ----------------
+const sseClients = new Set();
+const watchedDirs = new Map();
+let pending = null;
+let flushTimer = null;
+
+function notifyDirty(payload) {
+  const frame = 'event: dirty\ndata: ' + JSON.stringify(payload) + '\n\n';
+  for (const res of sseClients) {
+    try { res.write(frame); } catch (e) { sseClients.delete(res); }
+  }
+}
+
+function flushDirty() {
+  flushTimer = null;
+  if (!pending) return;
+  const out = {
+    spaces: Array.from(pending.spaces),
+    settings: pending.settings,
+    state: pending.state,
+    at: new Date().toISOString(),
+  };
+  const needRewatch = pending.settings;
+  pending = null;
+  if (needRewatch) ensureWatchers();
+  notifyDirty(out);
+}
+
+function scheduleFlush(change) {
+  if (!pending) pending = { spaces: new Set(), settings: false, state: false };
+  if (change && change.space) pending.spaces.add(change.space);
+  if (change && change.settings) pending.settings = true;
+  if (change && change.state) pending.state = true;
+  if (flushTimer) return;
+  flushTimer = setTimeout(flushDirty, 300);   // 合并抖动，避免一次 Append 触发多次
+}
+
+function ensureWatchers() {
+  const s = readJson(SETTINGS) || {};
+  const spaces = Array.isArray(s.spaces) ? s.spaces : [];
+  const wanted = new Set([REMINDME]);
+  for (const p of spaces) wanted.add(join(p, 'agents connection'));
+
+  for (const dir of Array.from(watchedDirs.keys())) {
+    if (!wanted.has(dir)) {
+      try { watchedDirs.get(dir).close(); } catch (e) { }
+      watchedDirs.delete(dir);
+    }
+  }
+
+  for (const dir of wanted) {
+    if (watchedDirs.has(dir)) continue;
+    try {
+      const w = watch(dir, { persistent: true }, function (evt, filename) {
+        if (!filename) { scheduleFlush({}); return; }
+        const name = String(filename);
+        if (dir === REMINDME) {
+          if (name === 'settings.json') scheduleFlush({ settings: true });
+          else if (name === 'state.json' || name === 'ctl-result.json') scheduleFlush({ state: true });
+          return;
+        }
+        if (name === 'CHANNEL.log') scheduleFlush({ space: dir });
+      });
+      w.on('error', function () { });
+      watchedDirs.set(dir, w);
+    } catch (e) { /* 目录暂时不在，下次重试 */ }
+  }
+}
+
+const ssePing = setInterval(function () {
+  for (const res of sseClients) { try { res.write(': ping\n\n'); } catch (e) { sseClients.delete(res); } }
+}, 25000);
+if (ssePing.unref) ssePing.unref();
 // 与 remindme/lib/detect.ps1 的 Find-Spaces 同口径：向下 4 层，跳过这些目录
 function findSpaces(root, maxDepth) {
   const skip = new Set(['.git', 'node_modules', '_legacy', '.svn', 'bin', 'obj', '.vs']);
@@ -175,6 +248,21 @@ async function handle(req, res) {
     return res.end(readFileSync(file));
   }
   if (req.method === 'GET' && p === '/api/session') return json(res, 200, { token: TOKEN, port: PORT });
+  if (req.method === 'GET' && p === '/api/events') {
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-store',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    });
+    res.write('retry: 3000\n\n');
+    res.write('event: ready\ndata: ' + JSON.stringify({ at: new Date().toISOString(), watching: Array.from(watchedDirs.keys()) }) + '\n\n');
+    sseClients.add(res);
+    ensureWatchers();
+    req.on('close', function () { sseClients.delete(res); });
+    req.on('error', function () { sseClients.delete(res); });
+    return;
+  }
   if (req.method === 'GET' && p === '/api/spaces') return json(res, 200, spacesPayload());
   if (req.method === 'GET' && p === '/api/remindme/settings') return json(res, 200, settingsPayload());
   if (req.method === 'GET' && p === '/api/remindme/state') return json(res, 200, stateSummary());
@@ -247,6 +335,8 @@ function readBody(req) {
 const server = createServer(function (req, res) {
   handle(req, res).catch(function (e) { json(res, 500, { error: e.message }); });
 });
+ensureWatchers();
+
 server.listen(PORT, '127.0.0.1', function () {
   PORT = server.address().port;   // --port 0 时由系统分配，避免撞上系统保留端口段
   console.log('BOARD http://127.0.0.1:' + PORT + ' remindme=' + REMINDME);
