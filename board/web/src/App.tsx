@@ -64,7 +64,7 @@ export default function App() {
 
       <main>
         <aside>
-          {spaces.length === 0 && <div className="empty">还没有空间，先在托盘菜单里添加</div>}
+          {spaces.length === 0 && <div className="empty">还没有空间：点右上角「提醒器设置」→ 监听空间 → 粘贴路径或扫描添加</div>}
           {spaces.map((s) => (
             <div
               key={s.path}
