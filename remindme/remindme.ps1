@@ -21,7 +21,9 @@ if (-not $DryRun -and -not $SelfTest) {
   if ([System.Threading.Thread]::CurrentThread.GetApartmentState() -ne [System.Threading.ApartmentState]::STA) {
     try {
       $exe = (Get-Process -Id $PID).Path
-      Start-Process -FilePath $exe -ArgumentList @('-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-File', $PSCommandPath) -WindowStyle Hidden
+      # 路径里有空格时，参数数组会被拆开；必须自己加引号
+      $argline = '-NoProfile -STA -WindowStyle Hidden -File "' + $PSCommandPath + '"'
+      Start-Process -FilePath $exe -ArgumentList $argline -WindowStyle Hidden
     } catch { }
     exit 0
   }
@@ -29,6 +31,35 @@ if (-not $DryRun -and -not $SelfTest) {
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+
+# ---- 高 DPI：必须在创建任何窗口/托盘图标之前声明。
+# 不声明时 Windows 会按 96 DPI 画完再整体放大（本机 200%），文字、右键菜单、托盘图标全部变糊。
+$script:DpiScale = 1.0
+try {
+  if (-not ('DshDpi' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class DshDpi {
+  [DllImport("user32.dll", SetLastError = true)] public static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern uint GetDpiForSystem();
+}
+'@
+  }
+  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4；老系统退到系统级感知
+  if (-not [DshDpi]::SetProcessDpiAwarenessContext([IntPtr]::new(-4))) { [void][DshDpi]::SetProcessDPIAware() }
+} catch { }
+try {
+  $dpi = [DshDpi]::GetDpiForSystem()
+  if ($dpi -gt 0) { $script:DpiScale = $dpi / 96.0 }
+} catch {
+  try { $script:DpiScale = [System.Windows.Forms.SystemInformation]::SmallIconSize.Width / 16.0 } catch { }
+}
+if ($script:DpiScale -le 0) { $script:DpiScale = 1.0 }
+
+# 96 DPI 设计稿里的像素值 -> 当前 DPI 的像素值
+function Px([double]$v) { return [int][math]::Round($v * $script:DpiScale) }
 
 $script:Root = $PSScriptRoot
 . (Join-Path $script:Root 'lib\detect.ps1')
@@ -107,19 +138,28 @@ public static class RemindSignal {
 
 function New-TrayIcon {
   param([System.Drawing.Color]$Color)
-  $bmp = New-Object System.Drawing.Bitmap 16, 16
+  # 托盘图标由资源管理器绘制：位图必须等于系统要的尺寸（200% 缩放时是 32x32）。
+  # 固定给 16x16 会被放大插值，这就是图标糊的原因。
+  $size = 16
+  try {
+    $s = [System.Windows.Forms.SystemInformation]::SmallIconSize.Width
+    if ($s -ge 16) { $size = [int]$s }
+  } catch { }
+  $bmp = New-Object System.Drawing.Bitmap $size, $size
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+  $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
   $g.Clear([System.Drawing.Color]::Transparent)
   $brush = New-Object System.Drawing.SolidBrush($Color)
-  $g.FillEllipse($brush, 1, 1, 14, 14)
-  $font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
-  $g.DrawString('!', $font, [System.Drawing.Brushes]::White, 5, 0)
+  $pad = [int][math]::Round($size * 0.0625)
+  $g.FillEllipse($brush, $pad, $pad, $size - (2 * $pad), $size - (2 * $pad))
+  $fontPt = [single](9.0 * $size / 16.0)
+  $font = New-Object System.Drawing.Font('Segoe UI', $fontPt, [System.Drawing.FontStyle]::Bold)
+  $g.DrawString('!', $font, [System.Drawing.Brushes]::White, [single]($size * 5.0 / 16.0), [single]0)
   $g.Dispose()
   $brush.Dispose()
   $font.Dispose()
-  $icon = [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
-  return $icon
+  return [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
 }
 
 function Update-FailedState {
@@ -325,8 +365,8 @@ function New-OverlayForm {
   $panel.BackColor = [System.Drawing.Color]::FromArgb(18, 18, 18)
   $form.Controls.Add($panel)
 
-  $y = 60
-  $left = 80
+  $y = (Px 60)
+  $left = (Px 80)
 
   $lblKind = New-Object System.Windows.Forms.Label
   $lblKind.Text = if ($isMissing) { '通道异常 · 无法解析' } elseif ($isBlocked) { '卡住了 · blocked' } else { '需要你拍板 · ask' }
@@ -335,18 +375,18 @@ function New-OverlayForm {
   $lblKind.AutoSize = $true
   $lblKind.Location = New-Object System.Drawing.Point($left, $y)
   $panel.Controls.Add($lblKind)
-  $y += 55
+  $y += (Px 55)
 
   $lblTitle = New-Object System.Windows.Forms.Label
   $lblTitle.Text = $Item.Title
   $lblTitle.ForeColor = [System.Drawing.Color]::White
   $lblTitle.Font = New-Object System.Drawing.Font('Segoe UI', 26, [System.Drawing.FontStyle]::Bold)
   $lblTitle.AutoSize = $false
-  $lblTitle.Width = [Math]::Max(200, $Screen.Bounds.Width - (2 * $left))
-  $lblTitle.Height = 60
+  $lblTitle.Width = [Math]::Max((Px 200), $Screen.Bounds.Width - (2 * $left))
+  $lblTitle.Height = (Px 60)
   $lblTitle.Location = New-Object System.Drawing.Point($left, $y)
   $panel.Controls.Add($lblTitle)
-  $y += 80
+  $y += (Px 80)
 
   $meta = '编号 ' + $Item.Id + '   ·   ' + $Item.From + [char]0x2192 + $Item.To
   if ($More -gt 0) { $meta = $meta + '   ·   还有 ' + $More + ' 封待决' }
@@ -357,7 +397,7 @@ function New-OverlayForm {
   $lblMeta.AutoSize = $true
   $lblMeta.Location = New-Object System.Drawing.Point($left, $y)
   $panel.Controls.Add($lblMeta)
-  $y += 45
+  $y += (Px 45)
 
   foreach ($d in @($Item.Detail)) {
     $lbl = New-Object System.Windows.Forms.Label
@@ -365,24 +405,24 @@ function New-OverlayForm {
     $lbl.ForeColor = [System.Drawing.Color]::FromArgb(235, 235, 235)
     $lbl.Font = New-Object System.Drawing.Font('Segoe UI', 16)
     $lbl.AutoSize = $false
-    $lbl.Width = [Math]::Max(200, $Screen.Bounds.Width - (2 * $left))
-    $lbl.Height = 34
+    $lbl.Width = [Math]::Max((Px 200), $Screen.Bounds.Width - (2 * $left))
+      $lbl.Height = (Px 34)
     $lbl.Location = New-Object System.Drawing.Point($left, $y)
     $panel.Controls.Add($lbl)
-    $y += 38
+    $y += (Px 38)
   }
-  $y += 10
+  $y += (Px 10)
 
   $lblPath = New-Object System.Windows.Forms.Label
   $lblPath.Text = $Item.Path
   $lblPath.ForeColor = [System.Drawing.Color]::FromArgb(140, 140, 140)
   $lblPath.Font = New-Object System.Drawing.Font('Consolas', 10)
   $lblPath.AutoSize = $false
-  $lblPath.Width = [Math]::Max(200, $Screen.Bounds.Width - (2 * $left))
-  $lblPath.Height = 24
+  $lblPath.Width = [Math]::Max((Px 200), $Screen.Bounds.Width - (2 * $left))
+  $lblPath.Height = (Px 24)
   $lblPath.Location = New-Object System.Drawing.Point($left, $y)
   $panel.Controls.Add($lblPath)
-  $y += 40
+  $y += (Px 40)
 
   $lblNote = New-Object System.Windows.Forms.Label
   $lblNote.Text = '这不是回复，还要到会话里决定。'
@@ -394,8 +434,8 @@ function New-OverlayForm {
 
   $buttons = New-Object System.Windows.Forms.FlowLayoutPanel
   $buttons.Dock = [System.Windows.Forms.DockStyle]::Bottom
-  $buttons.Height = 90
-  $buttons.Padding = New-Object System.Windows.Forms.Padding(60, 20, 60, 20)
+  $buttons.Height = (Px 90)
+  $buttons.Padding = New-Object System.Windows.Forms.Padding((Px 60), (Px 20), (Px 60), (Px 20))
   $buttons.BackColor = [System.Drawing.Color]::FromArgb(28, 28, 28)
   $panel.Controls.Add($buttons)
 
@@ -413,7 +453,7 @@ function New-OverlayForm {
     $b = New-Object System.Windows.Forms.Button
     $b.Text = $d.Text
     $b.AutoSize = $true
-    $b.Height = 46
+      $b.Height = (Px 46)
     $b.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
     $b.BackColor = [System.Drawing.Color]::FromArgb(60, 60, 60)
     $b.ForeColor = [System.Drawing.Color]::White
@@ -607,21 +647,21 @@ function Show-CheckList {
   param([string]$Title, [string[]]$Items)
   $form = New-Object System.Windows.Forms.Form
   $form.Text = $Title
-  $form.Width = 920
-  $form.Height = 560
+  $form.Width = (Px 920)
+  $form.Height = (Px 560)
   $form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
   $form.TopMost = $true
   $panel = New-Object System.Windows.Forms.FlowLayoutPanel
   $panel.Dock = [System.Windows.Forms.DockStyle]::Bottom
-  $panel.Height = 56
+  $panel.Height = (Px 56)
   $ok = New-Object System.Windows.Forms.Button
   $ok.Text = '添加选中的'
   $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
-  $ok.Width = 140
+  $ok.Width = (Px 140)
   $cancel = New-Object System.Windows.Forms.Button
   $cancel.Text = '取消'
   $cancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
-  $cancel.Width = 100
+  $cancel.Width = (Px 100)
   [void]$panel.Controls.Add($ok)
   [void]$panel.Controls.Add($cancel)
   $list = New-Object System.Windows.Forms.CheckedListBox
@@ -685,8 +725,8 @@ function Show-PendingList {
   }
   $form = New-Object System.Windows.Forms.Form
   $form.Text = '待决 ' + $script:Queue.Count + ' 封'
-  $form.Width = 820
-  $form.Height = 420
+  $form.Width = (Px 820)
+  $form.Height = (Px 420)
   $form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
   $form.TopMost = $true
   $list = New-Object System.Windows.Forms.ListBox

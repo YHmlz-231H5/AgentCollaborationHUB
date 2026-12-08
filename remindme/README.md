@@ -17,6 +17,8 @@ pwsh.exe -NoProfile -STA -File .\remindme.ps1
 
 **必须带 `-STA`**：托盘和全屏窗口要在 STA 线程创建，否则托盘不出现或随即消失。
 
+**高 DPI**：启动时声明 PerMonitorV2（`SetProcessDpiAwarenessContext(-4)`），布局按「96 DPI 设计值 × 当前缩放」计算，托盘图标按系统要的尺寸绘制（200% 缩放时是 32×32）。不做这一步，Windows 会按 96 DPI 画完整窗再放大，文字、右键菜单、托盘图标会一起糊。
+
 ## 2. 第一次用
 
 1. 右键托盘图标 → **添加空间…**，选一个包含 `agents connection\CHANNEL.log` 的目录；
