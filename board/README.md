@@ -47,6 +47,7 @@ pwsh -NoProfile -File tools/acceptance.ps1   # 11 条
 | GET | `/api/remindme/settings` | 配置 + revision |
 | PUT | `/api/remindme/settings` | 校验 + revision/409 + 原子写 + .bak |
 | POST | `/api/remindme/settings/revert` | 用 .bak 回滚 |
+| POST | `/api/spaces/scan` | 在给定根目录下 4 层内找协作空间（与 remindme 同口径） |
 | POST | `/api/remindme/preview` | 递增 seq 写 ctl.json，等提醒器回执（8s 超时） |
 | GET | `/api/remindme/state` | 只给汇总（已提醒/基线计数 + 最近 10 条） |
 
@@ -77,14 +78,13 @@ board/
     dist/                    # 构建产物（gitignore）
   tools/snapshot.mjs         # 快照生成器（零依赖，服务复用其 buildSpace）
   tools/acceptance.ps1       # P0 验收 11 条
-  tools/server-acceptance.mjs# API 验收 20 条
+  tools/server-acceptance.mjs# API 验收 23 条
   out/                       # 快照与日志（gitignore）
 ```
 
 ## 尚未做
 
 - SSE 刷新（现在 15 秒轮询；CHANNEL 变更不频繁，够用）。
-- 页面里直接「添加空间」（仍走托盘菜单）。
 - P4：视觉打磨。
 
 ## 边界

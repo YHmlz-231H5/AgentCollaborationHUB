@@ -142,6 +142,21 @@ try {
   const rv = await fetch(base + '/api/remindme/settings/revert', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-token': token }, body: '{}' });
   const reverted = JSON.parse(readFileSync(settingsPath, 'utf8'));
   check('C11 回滚恢复到上一版', rv.status === 200 && reverted.soundSeconds === 6, String(reverted.soundSeconds));
+
+  // ---- 页面加空间：扫描 + 校验 ----
+  const scan = await fetch(base + '/api/spaces/scan', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-token': token }, body: JSON.stringify({ root: tmp }) });
+  const scanBody = await scan.json();
+  check('C12 扫描找到协作空间', scan.status === 200 && (scanBody.candidates || []).some((c) => c.endsWith('spaceA')), JSON.stringify(scanBody).slice(0, 120));
+
+  const cfg2 = await (await fetch(base + '/api/remindme/settings')).json();
+  const addOk = await fetch(base + '/api/remindme/settings', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-hub-token': token }, body: JSON.stringify({ revision: cfg2.revision, settings: { spaces: [space] } }) });
+  check('C13 保存空间列表成功', addOk.status === 200, String(addOk.status));
+
+  const cfg3 = await (await fetch(base + '/api/remindme/settings')).json();
+  const addBad = await fetch(base + '/api/remindme/settings', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-hub-token': token }, body: JSON.stringify({ revision: cfg3.revision, settings: { spaces: [space, join(tmp, 'nope')] } }) });
+  const addBadBody = await addBad.json();
+  const stillOne = JSON.parse(readFileSync(settingsPath, 'utf8')).spaces.length === 1;
+  check('C14 不可达空间被拒且文件未变', addBad.status === 400 && stillOne && JSON.stringify(addBadBody).includes('CHANNEL.log'), JSON.stringify(addBadBody).slice(0, 120));
 } catch (e) {
   fail++; console.log('[FAIL] 异常 :: ' + e.message);
 } finally {

@@ -2,7 +2,7 @@
 // P1 后端骨架（零依赖）：只读协作空间 + 提醒器配置面 + ctl 预览。
 // 端口默认 8787，只绑 127.0.0.1；写操作需要一次性 token。
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync, existsSync, statSync, copyFileSync, renameSync, unlinkSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, statSync, copyFileSync, renameSync, unlinkSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
@@ -95,6 +95,27 @@ function recentOf(v, n) {
   if (Array.isArray(v)) return v.slice(-n);
   if (v && typeof v === 'object') return Object.keys(v).slice(-n);
   return [];
+}
+
+// 与 remindme/lib/detect.ps1 的 Find-Spaces 同口径：向下 4 层，跳过这些目录
+function findSpaces(root, maxDepth) {
+  const skip = new Set(['.git', 'node_modules', '_legacy', '.svn', 'bin', 'obj', '.vs']);
+  const out = [];
+  const stack = [[root, 0]];
+  while (stack.length) {
+    const [dir, depth] = stack.pop();
+    if (depth > maxDepth) continue;
+    let children = [];
+    try { children = readdirSync(dir, { withFileTypes: true }); } catch (e) { continue; }
+    for (const c of children) {
+      if (!c.isDirectory() || skip.has(c.name)) continue;
+      const child = join(dir, c.name);
+      const d = depth + 1;
+      if (existsSync(join(child, 'agents connection', 'CHANNEL.log'))) out.push(child);
+      if (d < maxDepth) stack.push([child, d]);
+    }
+  }
+  return out.sort();
 }
 
 function stateSummary() {
@@ -203,6 +224,13 @@ async function handle(req, res) {
     if (!existsSync(bak)) return json(res, 404, { error: '没有可回滚的备份' });
     try { copyFileSync(bak, SETTINGS); } catch (e) { return json(res, 500, { error: e.message }); }
     return json(res, 200, { ok: true, revision: revisionOf() });
+  }
+
+  if (req.method === 'POST' && p === '/api/spaces/scan') {
+    const root = String((body && body.root) || '').trim();
+    if (!root || !existsSync(root)) return json(res, 400, { error: '目录不存在：' + root });
+    const found = findSpaces(root, 4);
+    return json(res, 200, { root: root, candidates: found });
   }
 
   return json(res, 404, { error: '没有这个接口' });

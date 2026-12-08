@@ -31,6 +31,14 @@ export function getSpace(path: string) {
   return jsonFetch<{ space: SpaceDetail }>('/api/space?p=' + encodeURIComponent(path));
 }
 
+export async function scanSpaces(root: string) {
+  return jsonFetch<{ root: string; candidates: string[] }>('/api/spaces/scan', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-hub-token': await getToken() },
+    body: JSON.stringify({ root }),
+  });
+}
+
 export function getSettings() {
   return jsonFetch<{ settings: RemindSettings; revision: string }>('/api/remindme/settings');
 }

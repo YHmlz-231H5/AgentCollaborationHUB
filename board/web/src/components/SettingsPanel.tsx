@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getSettings, getStateSummary, previewAlert, revertSettings, saveSettings } from '../api';
+import { getSettings, getStateSummary, previewAlert, revertSettings, saveSettings, scanSpaces } from '../api';
 import type { RemindSettings } from '../types';
 
 type Msg = { text: string; ok: boolean } | null;
@@ -10,6 +10,10 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<{ space: string; alertedCount: number; baselineCount: number; recent: string[] }[]>([]);
+  const [spaceInput, setSpaceInput] = useState('');
+  const [scanList, setScanList] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [scanBusy, setScanBusy] = useState(false);
 
   const load = async () => {
     try {
@@ -27,6 +31,46 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
 
   const patch = (p: Partial<RemindSettings>) =>
     setSettings((s) => (s ? { ...s, ...p } : s));
+
+  const setSpaces = (list: string[]) => setSettings((s) => (s ? { ...s, spaces: list } : s));
+
+  const addSpace = (p: string) => {
+    const path = p.trim();
+    if (!path || !settings) return;
+    if (settings.spaces.includes(path)) { setMsg({ text: '这个空间已经在列表里了。', ok: false }); return; }
+    setSpaces([...settings.spaces, path]);
+    setMsg({ text: '已加入列表，记得点「保存」生效（保存时服务端会校验 CHANNEL.log 可达）。', ok: true });
+  };
+
+  const removeSpace = (p: string) => {
+    if (!settings) return;
+    setSpaces(settings.spaces.filter((x) => x !== p));
+    setMsg({ text: '已从列表移除，保存后生效。', ok: true });
+  };
+
+  const doScan = async () => {
+    setScanBusy(true);
+    try {
+      const d = await scanSpaces(spaceInput.trim());
+      setScanList(d.candidates);
+      setPicked(d.candidates);
+      setMsg({ text: d.candidates.length ? '找到 ' + d.candidates.length + ' 个，勾选后加入。' : '这个目录下 4 层内没找到协作空间。', ok: d.candidates.length > 0 });
+    } catch (e: any) {
+      setMsg({ text: '扫描失败：' + e.message, ok: false });
+    } finally {
+      setScanBusy(false);
+    }
+  };
+
+  const addPicked = () => {
+    if (!settings) return;
+    const merged = [...settings.spaces];
+    for (const p of picked) if (!merged.includes(p)) merged.push(p);
+    setSpaces(merged);
+    setScanList([]);
+    setPicked([]);
+    setMsg({ text: '已加入 ' + picked.length + ' 个，保存后生效。', ok: true });
+  };
 
   const onSave = async () => {
     if (!settings) return;
@@ -80,7 +124,33 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
         ) : (
           <div className="grid">
             <label>监听空间</label>
-            <div className="paths">{settings.spaces.length ? settings.spaces.join('\n') : '（还没有空间，请在托盘菜单添加）'}</div>
+            <div className="spaces-edit">
+              {settings.spaces.length === 0 && <div className="hint">还没有空间。直接粘贴路径添加，或用「扫描」在某个根目录下找。</div>}
+              {settings.spaces.map((p) => (
+                <div className="spacerow" key={p}>
+                  <span className="path">{p}</span>
+                  <button onClick={() => removeSpace(p)}>移除</button>
+                </div>
+              ))}
+              <div className="addrow">
+                <input type="text" value={spaceInput} placeholder="协作空间绝对路径（含 agents connection 的目录）"
+                  onChange={(e) => setSpaceInput(e.target.value)} />
+                <button onClick={() => addSpace(spaceInput)}>添加</button>
+                <button onClick={doScan} disabled={scanBusy || !spaceInput.trim()}>扫描</button>
+              </div>
+              {scanList.length > 0 && (
+                <div className="scanlist">
+                  {scanList.map((p) => (
+                    <label key={p}>
+                      <input type="checkbox" checked={picked.includes(p)}
+                        onChange={(e) => setPicked(e.target.checked ? [...picked, p] : picked.filter((x) => x !== p))} />
+                      <span>{p}</span>
+                    </label>
+                  ))}
+                  <button className="primary" onClick={addPicked}>加入选中</button>
+                </div>
+              )}
+            </div>
 
             <label htmlFor="f-screens">屏幕</label>
             <select id="f-screens" value={settings.screens} onChange={(e) => patch({ screens: e.target.value as RemindSettings['screens'] })}>

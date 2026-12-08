@@ -131,6 +131,14 @@ input[type='text'], input[type='number'], input[type='password'], select {
 .checks { display: flex; gap: 16px; }
 .checks label { color: var(--fg); display: flex; align-items: center; gap: 6px; }
 .paths { font-family: Consolas, monospace; font-size: 12px; color: var(--dim); white-space: pre-wrap; max-height: 96px; overflow: auto; }
+.spaces-edit { display: flex; flex-direction: column; gap: 8px; }
+.spacerow { display: flex; gap: 8px; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.spacerow .path { font-family: Consolas, monospace; font-size: 12px; color: var(--dim); word-break: break-all; }
+.addrow { display: flex; gap: 8px; align-items: center; }
+.addrow input { flex: 1; }
+.scanlist { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.scanlist label { color: var(--fg); display: flex; gap: 8px; align-items: flex-start; font-family: Consolas, monospace; font-size: 12px; word-break: break-all; }
+.scanlist button { align-self: flex-end; }
 
 .foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; }
 
