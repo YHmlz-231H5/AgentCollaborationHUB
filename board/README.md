@@ -1,67 +1,70 @@
 # 协作看板（board）
 
-> 状态：**P0（零依赖静态快照）已实现并通过验收**；P1 起上 Node/Vite。
+> 状态：**P0 静态快照 + P1 后端 + P2 配置 API 已完成**；前端目前是零依赖过渡页，Vite/React 壳待做。
 > 依据：[方案 §13](../docs/方案-本地协作看板-v1.md) 与 [审核答复](../docs/评审回复-方案-本地协作看板-v1.1.md)。
-> 硬约束：**通道只读**——本目录任何代码都不得写协作空间里的文件；可写的只有 `board/out/`（已进 .gitignore）。
+> 硬约束：**通道只读**——本目录任何代码都不写协作空间；可写的只有 `board/out/`（已 gitignore）与 `remindme/settings.json`（唯一事实源）。
 
-## 是什么
-
-把本机「协作空间」（`<空间>\agents connection\`）摊成一块只读面板：状态、时间线、信件正文。
-
-P0 目标是先证明**解析**对，UI 只是把正确数据画出来；所以先出一张静态 HTML，等解析稳定了再套框架。
-
-## 现在能跑
+## 三种跑法
 
 ```powershell
-# 生成快照（可传多个空间）
+# 1) 一次性静态快照（P0，零依赖，最稳）
 node board/tools/snapshot.mjs "D:\某个协作空间" --out board/out/demo
+#   打开 board/out/demo/index.html
 
-# 打开 board/out/demo/index.html
+# 2) 本地服务 + 过渡页（P1 后端 + P2 配置 API）
+node board/server/server.mjs --port 8787
+#   浏览器打开 http://127.0.0.1:8787
+#   --port 0 让系统分配；--remindme <目录> 可指向别的提醒器目录（测试用）
+
+# 3) 验收
+pwsh -NoProfile -File board/tools/acceptance.ps1     # P0：11 条
+node board/tools/server-acceptance.mjs               # API：13 条
 ```
 
-输出：
+## 接口（全部只绑 127.0.0.1）
 
-| 文件 | 内容 |
-|---|---|
-| `board/out/<名>/index.html` | 单文件静态面板（内联 CSS，无脚本、无外链） |
-| `board/out/<名>/snapshot.json` | 同一份数据的结构化版本，供后续服务与验收断言 |
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/` | 过渡页 `web/index.html` |
+| GET | `/api/session` | 一次性 token（写操作要放在 `x-hub-token`） |
+| GET | `/api/spaces` | 空间列表 + 状态/条数/时长/最近活动 |
+| GET | `/api/space?p=` | 单空间时间线 + 信件正文（必须在 settings.spaces 白名单内） |
+| GET | `/api/remindme/settings` | 配置 + revision |
+| PUT | `/api/remindme/settings` | 校验 + revision/409 + 原子写 + .bak |
+| POST | `/api/remindme/settings/revert` | 用 .bak 回滚 |
+| POST | `/api/remindme/preview` | 递增 seq 写 ctl.json，等提醒器回执（8s 超时） |
+| GET | `/api/remindme/state` | 只给汇总（已提醒/基线计数 + 最近 10 条） |
 
-## 验收
-
-```powershell
-pwsh -NoProfile -File board/tools/acceptance.ps1
-# 期望：SUMMARY pass=11 fail=0
-```
-
-覆盖：完整行解析、半行丢弃、补全后出现、类型/标题取自 md、状态推断（最新是 ask → 等人拍板）、双指标时长、HTML 内容、无脚本标签、**每次快照前后协作空间整树指纹不变**。
+写接口三件防护：仅 127.0.0.1、Host/Origin 校验、`x-hub-token`。没有任意路径读文件的端点。
 
 ## 解析口径（必须与通道/提醒器一致）
 
-- 只认**完整索引行**：最后一行不以 `xxx.md` 结尾就丢掉；以 `#` 开头的说明行忽略。
-- 索引行必须正好 5 段（`时间 | 编号 | 从→到 | 主题 | 文件名`），编号 4–5 位数字，方向用 U+2192。
-- `type` / 标题 / 问题摘要从**信件 md 前 100 行**取，与 `remindme/lib/detect.ps1` 同规则。
+- 只认**完整索引行**：末行不以 `xxx.md` 结尾就丢掉；`#` 开头忽略。
+- 索引行必须 5 段（`时间 | 编号 | 从→到 | 主题 | 文件名`），编号 4–5 位，方向 U+2192。
+- `type` / 标题 / 问题摘要取信件 md 前 100 行，与 `remindme/lib/detect.ps1` 同规则。
 - 键 = 协作空间绝对路径 + 编号。
 
 ## 目录
 
 ```text
 board/
-  tools/
-    snapshot.mjs     # P0 快照生成器（零依赖）
-    acceptance.ps1   # P0 验收（11 条）
-  out/               # 生成物（gitignore）
+  server/server.mjs          # 零依赖 HTTP：只读 API + 配置 API + 预览
+  web/index.html             # 过渡页（原生 HTML/JS，待 Vite 替换）
+  tools/snapshot.mjs         # P0 快照生成器（零依赖）
+  tools/acceptance.ps1       # P0 验收 11 条
+  tools/server-acceptance.mjs# API 验收 13 条（含 token/409/回滚/只读指纹）
+  out/                       # 生成物（gitignore）
 ```
 
 ## 尚未做
 
-- P1：Node 服务 + Vite/React 壳（含 SSE 或轮询刷新）
-- P2：提醒器配置面（读写 `remindme/settings.json`，原子写 + `.bak` + revision/409）
-- P3：`ctl.json` 预览通道（看板 → 提醒器真全屏）
-- P4：视觉打磨（丑的修复排在这里）
+- P1 前端：Vite/React 壳、SSE 刷新。
+- P2 前端：settings 表单、预览/回滚按钮（API 已就绪）。
+- P4：视觉打磨。
 
 ## 边界
 
 - 不 Ack、不 Append、不碰 `.offset-*` / `.channel.lock` / `.heartbeat-*`。
 - 不启动/停止任何 Agent，不挂 `watch-loop`，不代发信。
-- 只绑 `127.0.0.1`（P1 起）。
-- 提醒器配置只有一份事实源：`remindme/settings.json`；`board/` 不得再存 `spaces`。
+- `autoStart` 看板只读展示，开关仍走托盘菜单（要写 Startup 快捷方式）。
+- `board/` 不得存 `spaces` / 响铃参数；那些只在 `remindme/settings.json`。

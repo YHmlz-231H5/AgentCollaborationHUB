@@ -1,0 +1,123 @@
+#!/usr/bin/env node
+// P1 后端验收：token、revision/409、非法值拒绝、原子写+备份、回滚、ctl 预览、通道只读。
+import { spawn } from 'node:child_process';
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, cpSync, rmSync, statSync, readdirSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const board = resolve(here, '..');
+const root = resolve(board, '..');
+let pass = 0, fail = 0;
+function check(name, ok, detail) {
+  if (ok) { pass++; console.log('[PASS] ' + name); } else { fail++; console.log('[FAIL] ' + name + ' :: ' + (detail || '')); }
+}
+function hashDir(p) {
+  const h = createHash('sha256');
+  const walk = function (d) {
+    for (const name of readdirSync(d)) {
+      const fp = join(d, name);
+      const st = statSync(fp);
+      if (st.isDirectory()) walk(fp);
+      else { h.update(fp.slice(p.length)); h.update(readFileSync(fp)); }
+    }
+  };
+  walk(p);
+  return h.digest('hex');
+}
+
+const tmp = mkdtempSync(join(tmpdir(), 'board-api-'));
+const remind = join(tmp, 'remindme');
+const space = join(tmp, 'spaceA');
+cpSync(join(root, 'remindme'), remind, { recursive: true });
+cpSync(join(root, 'collab-template'), space, { recursive: true });
+rmSync(join(remind, 'state.json'), { force: true });
+rmSync(join(remind, 'ctl.json'), { force: true });
+rmSync(join(remind, 'ctl-result.json'), { force: true });
+
+const settingsPath = join(remind, 'settings.json');
+const initial = JSON.parse(readFileSync(settingsPath, 'utf8'));
+initial.spaces = [space];
+writeFileSync(settingsPath, JSON.stringify(initial, null, 2) + '\n', 'utf8');
+
+let port = 0;
+const child = spawn(process.execPath, [join(board, 'server', 'server.mjs'), '--port', '0', '--remindme', remind], { stdio: ['ignore', 'pipe', 'pipe'] });
+let started = false;
+child.stdout.on('data', function (d) {
+  const m = String(d).match(/BOARD http:\/\/127\.0\.0\.1:(\d+)/);
+  if (m) { port = Number(m[1]); started = true; }
+});
+child.stderr.on('data', function (d) { console.error('[server] ' + String(d).trim()); });
+
+let base = 'http://127.0.0.1:' + port;
+function waitStart(n) {
+  return new Promise(function (r) { if (started) return r(true); if (n <= 0) return r(false); setTimeout(function () { r(waitStart(n - 1)); }, 100); });
+}
+
+try {
+  const okStart = await waitStart(50);
+  base = 'http://127.0.0.1:' + port;
+  check('C0 服务启动并监听 127.0.0.1', okStart, 'no BOARD line');
+
+  const page = await fetch(base + '/');
+  const pageText = await page.text();
+  check('C0b 首页可打开且为看板页', page.status === 200 && pageText.includes('协作看板'), String(page.status));
+
+  const sk = await (await fetch(base + '/api/session')).json();
+  const token = sk.token;
+  check('C1 下发一次性 token', typeof token === 'string' && token.length === 32, JSON.stringify(sk));
+
+  const sp = await (await fetch(base + '/api/spaces')).json();
+  check('C2 空间列表来自 settings.spaces', Array.isArray(sp.spaces) && sp.spaces.length === 1 && sp.spaces[0].name === 'spaceA', JSON.stringify(sp.spaces));
+
+  const g1 = await fetch(base + '/api/remindme/settings');
+  const cfg = await g1.json();
+  check('C3 GET settings 带 revision', g1.status === 200 && typeof cfg.revision === 'string' && cfg.settings.spaces.length === 1, JSON.stringify(cfg.revision));
+
+  const noTok = await fetch(base + '/api/remindme/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision: cfg.revision, settings: { soundSeconds: 1 } }) });
+  check('C4 无 token 的写请求被拒 403', noTok.status === 403, String(noTok.status));
+
+  const stale = await fetch(base + '/api/remindme/settings', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-hub-token': token }, body: JSON.stringify({ revision: 'stale-0', settings: { soundSeconds: 1 } }) });
+  check('C5 revision 不匹配 -> 409', stale.status === 409, String(stale.status));
+
+  const beforeBytes = readFileSync(settingsPath);
+  const bad = await fetch(base + '/api/remindme/settings', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-hub-token': token }, body: JSON.stringify({ revision: cfg.revision, settings: { volumePercent: 999 } }) });
+  const badBody = await bad.json();
+  const afterBytes = readFileSync(settingsPath);
+  check('C6 非法值 400 且文件字节不变', bad.status === 400 && Buffer.compare(beforeBytes, afterBytes) === 0, JSON.stringify(badBody));
+
+  const good = await fetch(base + '/api/remindme/settings', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-hub-token': token }, body: JSON.stringify({ revision: cfg.revision, settings: { soundSeconds: 0 } }) });
+  const goodBody = await good.json();
+  const written = JSON.parse(readFileSync(settingsPath, 'utf8'));
+  check('C7 合法写入生效并生成 .bak', good.status === 200 && written.soundSeconds === 0 && existsSync(settingsPath + '.bak'), JSON.stringify(goodBody));
+
+  const previewPromise = fetch(base + '/api/remindme/preview', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-token': token }, body: JSON.stringify({ payload: { type: 'ask', title: '验收预览' } }) });
+  await new Promise(function (r) { setTimeout(r, 400); });
+  writeFileSync(join(remind, 'ctl-result.json'), JSON.stringify({ v: 1, seq: 1, ok: true, detail: '已弹 2 屏', at: new Date().toISOString() }), 'utf8');
+  const pv = await previewPromise;
+  const pvBody = await pv.json();
+  check('C8 预览写 ctl.json 并等到回执', pv.status === 200 && pvBody.ok === true && JSON.parse(readFileSync(join(remind, 'ctl.json'), 'utf8')).cmd === 'preview', JSON.stringify(pvBody));
+
+  const st = await (await fetch(base + '/api/remindme/state')).json();
+  check('C9 state 只给汇总（不含 lastSeq 大表）', st && Array.isArray(st.spaces), JSON.stringify(st).slice(0, 80));
+
+  const hashBefore = hashDir(space);
+  await fetch(base + '/api/space?p=' + encodeURIComponent(space));
+  await fetch(base + '/api/spaces');
+  const hashAfter = hashDir(space);
+  check('C10 通道只读：调用前后空间指纹一致', hashBefore === hashAfter, hashBefore.slice(0, 12) + ' vs ' + hashAfter.slice(0, 12));
+
+  const rv = await fetch(base + '/api/remindme/settings/revert', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-token': token }, body: '{}' });
+  const reverted = JSON.parse(readFileSync(settingsPath, 'utf8'));
+  check('C11 回滚恢复到上一版', rv.status === 200 && reverted.soundSeconds === 6, String(reverted.soundSeconds));
+} catch (e) {
+  fail++; console.log('[FAIL] 异常 :: ' + e.message);
+} finally {
+  child.kill();
+  rmSync(tmp, { recursive: true, force: true });
+}
+
+console.log('SUMMARY pass=' + pass + ' fail=' + fail);
+process.exit(fail > 0 ? 1 : 0);

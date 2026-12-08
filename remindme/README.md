@@ -29,6 +29,16 @@ pwsh.exe -NoProfile -STA -File .\remindme.ps1
 托盘菜单：待决数量 / 查看全部待决 / 添加空间 / 扫描并添加 / 提醒历史 / 暂停 1 小时 / 开机自启 / 打开设置 / 重新加载配置 / 退出。
 双击托盘 = 有待决时立刻显示。
 
+### 2.1 预览通道（给看板用）
+
+看板可以请求「按当前配置真弹一次」，用来调字号、配色、音量，不用等真有 `ask` 来。
+
+- 看板把命令写进 `remindme/ctl.json`（`{v,seq,cmd:"preview",payload:{type,title,detail}}`），提醒器每 0.5 秒看一次 mtime；
+- `seq` 必须大于上次处理过的值（幂等，重放无效）；v1 **只有 `preview` 一个动词**；
+- 回执写 `remindme/ctl-result.json`（`ok` / `detail`），它同时充当「上次处理到哪个 seq」；
+- 预览走**同一套全屏渲染**，但**不进 `state.json`、不推手机、不标已提醒**；`知道了` 与 `Esc` 只关窗；
+- 未知版本 / 未知命令 / 正在显示提醒，都会写 `ok:false` 并记日志，不静默。
+
 **按钮与按键**：
 
 - 「知道了」= 关闭提醒，并把这一封记成已提醒（以后不再响）；
@@ -77,6 +87,15 @@ pwsh.exe -NoProfile -STA -File .\tests\stage2-acceptance.ps1
 ```
 
 开机自启用临时 Startup 目录，不碰真实启动项；推送用本机 HTTP 服务器（连续接收多次请求）收包，不连外网。
+
+### 4.2b 预览通道验收（不弹窗）
+
+```powershell
+pwsh.exe -NoProfile -File .\tests\ctl-preview.ps1
+# 期望：SUMMARY pass=5 fail=0
+```
+
+覆盖：预览命令执行并回执、弹屏数、未知命令被拒、重放旧 seq 被忽略、预览不写 `state.json`。用 `REMINDME_NO_UI=1` 跳过真实窗口，跑完清掉 `ctl.json` / `ctl-result.json`。
 
 ### 4.3 全屏点测（会真的铺满所有屏幕约 60 秒）
 

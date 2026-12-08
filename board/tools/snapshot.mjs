@@ -186,4 +186,7 @@ function main() {
   for (const s of built) console.log('  ' + s.name + ' entries=' + s.entries.length + ' status=' + s.status.key + ' duration=' + s.durationMin + 'm active=' + s.activeMin + 'm');
 }
 
-main();
+const invokedDirectly = process.argv[1] && process.argv[1].endsWith('snapshot.mjs');
+if (invokedDirectly) main();
+
+export { buildSpace, readIndexLines, parseIndexLine, letterMeta, render };

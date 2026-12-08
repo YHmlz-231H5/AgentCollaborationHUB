@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+// P1 后端骨架（零依赖）：只读协作空间 + 提醒器配置面 + ctl 预览。
+// 端口默认 8787，只绑 127.0.0.1；写操作需要一次性 token。
+import { createServer } from 'node:http';
+import { readFileSync, writeFileSync, existsSync, statSync, copyFileSync, renameSync, unlinkSync, mkdirSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomBytes } from 'node:crypto';
+import { buildSpace } from '../tools/snapshot.mjs';
+
+const args = process.argv.slice(2);
+function argOf(name, def) { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : def; }
+let PORT = Number(argOf('--port', '8787'));
+const BOARD = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const REMINDME = resolve(argOf('--remindme', join(BOARD, '..', 'remindme')));
+const SETTINGS = join(REMINDME, 'settings.json');
+const STATE = join(REMINDME, 'state.json');
+const CTL = join(REMINDME, 'ctl.json');
+const CTLRES = join(REMINDME, 'ctl-result.json');
+const TOKEN = randomBytes(16).toString('hex');
+
+function json(res, code, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(body);
+}
+function readJson(p) { try { return JSON.parse(readFileSync(p, 'utf8')); } catch (e) { return null; } }
+function revisionOf() { try { const s = statSync(SETTINGS); return String(s.mtimeMs) + '-' + s.size; } catch (e) { return '0-0'; } }
+function hostOk(req) { const h = String(req.headers.host || ''); return h === '127.0.0.1:' + PORT || h === 'localhost:' + PORT; }
+function originOk(req) { const o = req.headers.origin; if (!o) return true; return o === 'http://127.0.0.1:' + PORT || o === 'http://localhost:' + PORT; }
+
+const ALLOWED = ['version','spaces','screens','soundSeconds','chimeIntervalMs','volumePercent','alertTypes','snoozeMinutes','quietHours','autoStart','pausedUntil','pushProvider','pushUrl','pushKey','pollSeconds'];
+
+function validateSettings(s) {
+  const errs = [];
+  const num = function (k, lo, hi) {
+    const v = s[k]; if (typeof v !== 'number' || !isFinite(v) || v < lo || v > hi) errs.push(k + ' 必须是 ' + lo + '-' + hi + ' 的整数');
+  };
+  if (s.screens !== 'all' && s.screens !== 'current') errs.push('screens 只能是 all / current');
+  num('soundSeconds', 0, 60); num('chimeIntervalMs', 200, 10000); num('volumePercent', 0, 200);
+  num('snoozeMinutes', 0, 1440); num('pollSeconds', 5, 300);
+  if (!Array.isArray(s.alertTypes) || s.alertTypes.length === 0) errs.push('alertTypes 不能为空');
+  else if (s.alertTypes.some(function (t) { return t !== 'ask' && t !== 'blocked'; })) errs.push('alertTypes 只接受 ask / blocked');
+  if (typeof s.quietHours !== 'string') errs.push('quietHours 必须是字符串');
+  else if (s.quietHours !== '' && !/^\d{2}:\d{2}-\d{2}:\d{2}$/.test(s.quietHours)) errs.push('quietHours 形如 HH:MM-HH:MM');
+  if (typeof s.autoStart !== 'boolean') errs.push('autoStart 必须是布尔');
+  if (s.pushProvider !== 'none' && s.pushProvider !== 'ntfy' && s.pushProvider !== 'bark') errs.push('pushProvider 只能是 none / ntfy / bark');
+  if (s.pushProvider !== 'none') {
+    if (typeof s.pushUrl !== 'string' || !/^https?:\/\//.test(s.pushUrl)) errs.push('pushUrl 必须是 http(s) 地址');
+    if (s.pushProvider === 'bark' && !String(s.pushKey || '').trim()) errs.push('bark 需要 pushKey');
+  }
+  if (!Array.isArray(s.spaces)) errs.push('spaces 必须是数组');
+  else {
+    for (const p of s.spaces) {
+      const chan = join(String(p), 'agents connection', 'CHANNEL.log');
+      if (!existsSync(chan)) errs.push('空间不可达（缺 CHANNEL.log）：' + p);
+    }
+  }
+  return errs;
+}
+
+function atomicWriteSettings(next) {
+  const tmp = SETTINGS + '.tmp';
+  if (existsSync(SETTINGS)) copyFileSync(SETTINGS, SETTINGS + '.bak');
+  writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', 'utf8');
+  renameSync(tmp, SETTINGS);
+}
+
+function settingsPayload() {
+  const s = readJson(SETTINGS) || {};
+  return { settings: s, revision: revisionOf(), remindmeDir: REMINDME };
+}
+
+function spacesPayload() {
+  const s = readJson(SETTINGS) || {};
+  const list = Array.isArray(s.spaces) ? s.spaces : [];
+  const spaces = list.map(function (p) {
+    const sp = buildSpace(p);
+    return { path: sp.path, name: sp.name, status: sp.status, count: sp.entries.length,
+      durationMin: sp.durationMin, activeMin: sp.activeMin, pending: sp.pending,
+      last: sp.entries.length ? sp.entries[sp.entries.length - 1].id : null };
+  });
+  return { spaces: spaces, revision: revisionOf() };
+}
+
+function stateSummary() {
+  const st = readJson(STATE) || {};
+  const spacesMap = st.spaces || {};
+  const out = [];
+  for (const k of Object.keys(spacesMap)) {
+    const v = spacesMap[k] || {};
+    const alerted = Array.isArray(v.alerted) ? v.alerted : [];
+    const baseline = Array.isArray(v.baseline) ? v.baseline : [];
+    out.push({ space: k, alertedCount: alerted.length, baselineCount: baseline.length, recent: alerted.slice(-10) });
+  }
+  return { spaces: out };
+}
+
+function waitForCtl(seq, deadline) {
+  const res = readJson(CTLRES);
+  if (res && Number(res.seq) === seq) return res;
+  if (Date.now() > deadline) return null;
+  return new Promise(function (r) { setTimeout(function () { r(waitForCtl(seq, deadline)); }, 100); });
+}
+
+async function handle(req, res) {
+  if (!hostOk(req)) return json(res, 403, { error: 'host 不允许' });
+  if (!originOk(req)) return json(res, 403, { error: 'origin 不允许' });
+  const url = new URL(req.url, 'http://127.0.0.1:' + PORT);
+  const p = url.pathname;
+
+  if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
+    try {
+      const html = readFileSync(join(BOARD, 'web', 'index.html'), 'utf8');
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(html);
+    } catch (e) { return json(res, 500, { error: '网页文件缺失' }); }
+  }
+  if (req.method === 'GET' && p === '/api/session') return json(res, 200, { token: TOKEN, port: PORT });
+  if (req.method === 'GET' && p === '/api/spaces') return json(res, 200, spacesPayload());
+  if (req.method === 'GET' && p === '/api/remindme/settings') return json(res, 200, settingsPayload());
+  if (req.method === 'GET' && p === '/api/remindme/state') return json(res, 200, stateSummary());
+
+  if (req.method === 'GET' && p === '/api/space') {
+    const target = url.searchParams.get('p') || '';
+    const s = readJson(SETTINGS) || {};
+    const list = Array.isArray(s.spaces) ? s.spaces : [];
+    if (!list.some(function (x) { return resolve(x) === resolve(target); })) return json(res, 404, { error: '不在监视列表里' });
+    const sp = buildSpace(target);
+    for (const e of sp.entries) { try { e.body = readFileSync(join(sp.dir, e.file), 'utf8').slice(0, 20000); } catch (err) { e.body = ''; } }
+    return json(res, 200, { space: sp });
+  }
+
+  if (req.method !== 'POST' && req.method !== 'PUT') return json(res, 405, { error: '不支持的方法' });
+  if (String(req.headers['x-hub-token'] || '') !== TOKEN) return json(res, 403, { error: 'token 不对' });
+
+  const body = await readBody(req);
+
+  if (req.method === 'PUT' && p === '/api/remindme/settings') {
+    if (!body || typeof body !== 'object') return json(res, 400, { error: 'body 必须是 JSON' });
+    const current = revisionOf();
+    if (String(body.revision) !== current) return json(res, 409, { error: '配置已被其他程序改动，请刷新', revision: current });
+    const src = body.settings || {};
+    const next = {};
+    for (const k of ALLOWED) if (k in src) next[k] = src[k];
+    const base = readJson(SETTINGS) || {};
+    const merged = Object.assign({}, base, next);
+    const errs = validateSettings(merged);
+    if (errs.length) return json(res, 400, { errors: errs });
+    try { atomicWriteSettings(merged); } catch (e) { return json(res, 500, { error: '写入失败：' + e.message }); }
+    return json(res, 200, { ok: true, revision: revisionOf() });
+  }
+
+  if (req.method === 'POST' && p === '/api/remindme/preview') {
+    const prev = readJson(CTLRES);
+    const seq = (prev && Number(prev.seq) ? Number(prev.seq) : 0) + 1;
+    const cmd = { v: 1, seq: seq, cmd: 'preview', payload: body && body.payload ? body.payload : {}, at: new Date().toISOString() };
+    try { writeFileSync(CTL, JSON.stringify(cmd), 'utf8'); } catch (e) { return json(res, 500, { error: '写 ctl.json 失败：' + e.message }); }
+    const result = await waitForCtl(seq, Date.now() + 8000);
+    if (!result) return json(res, 504, { ok: false, seq: seq, error: '提醒器没有在 8 秒内回执（它在跑吗？）' });
+    return json(res, result.ok ? 200 : 500, result);
+  }
+
+  if (req.method === 'POST' && p === '/api/remindme/settings/revert') {
+    const bak = SETTINGS + '.bak';
+    if (!existsSync(bak)) return json(res, 404, { error: '没有可回滚的备份' });
+    try { copyFileSync(bak, SETTINGS); } catch (e) { return json(res, 500, { error: e.message }); }
+    return json(res, 200, { ok: true, revision: revisionOf() });
+  }
+
+  return json(res, 404, { error: '没有这个接口' });
+}
+
+function readBody(req) {
+  return new Promise(function (done) {
+    let buf = '';
+    req.on('data', function (c) { buf += c; if (buf.length > 1e6) req.destroy(); });
+    req.on('end', function () { try { done(buf ? JSON.parse(buf) : null); } catch (e) { done(null); } });
+  });
+}
+
+const server = createServer(function (req, res) {
+  handle(req, res).catch(function (e) { json(res, 500, { error: e.message }); });
+});
+server.listen(PORT, '127.0.0.1', function () {
+  PORT = server.address().port;   // --port 0 时由系统分配，避免撞上系统保留端口段
+  console.log('BOARD http://127.0.0.1:' + PORT + ' remindme=' + REMINDME);
+});

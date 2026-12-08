@@ -71,6 +71,8 @@ if ($SelfTest) {
 
 $script:SettingsPath = Join-Path $script:Root 'settings.json'
 $script:StatePath    = Join-Path $script:Root 'state.json'
+$script:CtlPath      = Join-Path $script:Root 'ctl.json'          # 看板 -> 提醒器的一次性命令
+$script:CtlResultPath = Join-Path $script:Root 'ctl-result.json'  # 回执；同时记 lastSeq
 $script:Settings     = Read-RemindSettings $script:SettingsPath
 $script:State        = Read-RemindState $script:StatePath
 $script:SettingsStamp = if (Test-Path $script:SettingsPath) { (Get-Item $script:SettingsPath).LastWriteTimeUtc } else { [datetime]::MinValue }
@@ -304,6 +306,7 @@ function Close-Overlay {
 function Complete-Current {
   if ($null -eq $script:Current) { return }
   $item = $script:Current
+  if ($item.IsPreview) { Write-RemindLog '预览结束（知道了）'; Close-Overlay '预览'; return }
   Set-Alerted -State $script:State -Space $item.Space -Id $item.Id
   Save-RemindState -State $script:State -Path $script:StatePath
   for ($i = $script:Queue.Count - 1; $i -ge 0; $i--) {
@@ -315,6 +318,7 @@ function Complete-Current {
 }
 
 function Snooze-Current {
+  if ($script:Current -and $script:Current.IsPreview) { Write-RemindLog '预览结束（Esc）'; Close-Overlay '预览'; return }
   $m = [int]$script:Settings.snoozeMinutes
   $reason = ''
   if ($m -le 0) {
@@ -330,6 +334,7 @@ function Snooze-Current {
 
 function Open-Letter {
   if ($null -eq $script:Current) { return }
+  if ($script:Current.IsPreview) { [System.Windows.Forms.MessageBox]::Show('预览没有真实信件。', '预览') | Out-Null; return }
   try { Start-Process -FilePath $script:Current.Path } catch {
     try { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $script:Current.Path + '"') } catch { }
   }
@@ -337,6 +342,7 @@ function Open-Letter {
 
 function Open-SpaceFolder {
   if ($null -eq $script:Current) { return }
+  if ($script:Current.IsPreview) { [System.Windows.Forms.MessageBox]::Show('预览没有所属空间。', '预览') | Out-Null; return }
   try { Start-Process -FilePath 'explorer.exe' -ArgumentList (Split-Path -Parent $script:Current.Path) } catch { }
 }
 
@@ -477,6 +483,106 @@ function New-OverlayForm {
   return $form
 }
 
+function Get-CtlLastSeq {
+  try {
+    if (Test-Path -LiteralPath $script:CtlResultPath) {
+      $o = Get-Content -LiteralPath $script:CtlResultPath -Raw -Encoding utf8 | ConvertFrom-Json
+      if ($null -ne $o.seq) { return [int]$o.seq }
+    }
+  } catch { }
+  return 0
+}
+
+function Save-CtlResult([int]$Seq, [bool]$Ok, [string]$Detail) {
+  $obj = [ordered]@{
+    v = 1
+    seq = $Seq
+    ok = $Ok
+    detail = $Detail
+    at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+  }
+  try {
+    Set-Content -LiteralPath $script:CtlResultPath -Value ($obj | ConvertTo-Json -Compress) -Encoding utf8
+    Write-RemindLog ('ctl seq=' + $Seq + ' ok=' + $Ok + ' ' + $Detail)
+  } catch {
+    Write-RemindLog ('写 ctl-result 失败：' + $_.Exception.Message) -Level 'ERROR'
+  }
+}
+
+function Get-PreviewScreens {
+  if ([string]$script:Settings.screens -eq 'current') {
+    return @([System.Windows.Forms.Screen]::FromPoint([System.Windows.Forms.Cursor]::Position))
+  }
+  return @([System.Windows.Forms.Screen]::AllScreens)
+}
+
+# 预览：走与真提醒完全相同的渲染，但不进 state、不推送、不标已提醒
+function Show-Preview($Item) {
+  $screens = Get-PreviewScreens
+  if ($env:REMINDME_NO_UI -eq '1') { return $screens.Count }
+  $script:Overlay = @()
+  $script:AllowClose = $false
+  foreach ($s in $screens) {
+    $f = New-OverlayForm -Screen $s -Item $Item -More 0
+    $script:Overlay += $f
+    $f.Show()
+  }
+  if ($script:Overlay.Count -gt 0) { try { $script:Overlay[0].Activate() } catch { } }
+  Play-Chime
+  return $script:Overlay.Count
+}
+
+function Invoke-CtlCheck {
+  if (-not (Test-Path -LiteralPath $script:CtlPath)) { return }
+  try { $stamp = (Get-Item -LiteralPath $script:CtlPath).LastWriteTimeUtc } catch { return }
+  if ($stamp -eq $script:CtlStamp) { return }
+  $script:CtlStamp = $stamp
+
+  # 写一半的容错：重试至多 5 次
+  $obj = $null
+  for ($i = 0; $i -lt 5; $i++) {
+    try { $obj = Get-Content -LiteralPath $script:CtlPath -Raw -Encoding utf8 | ConvertFrom-Json; break }
+    catch { Start-Sleep -Milliseconds 60 }
+  }
+  if ($null -eq $obj) { Save-CtlResult 0 $false 'ctl.json 解析失败'; return }
+
+  $seq = 0
+  try { $seq = [int]$obj.seq } catch { }
+  if ($seq -le (Get-CtlLastSeq)) { return }
+
+  if ($null -eq $obj.v -or [int]$obj.v -ne 1) { Save-CtlResult $seq $false ('不支持的协议版本 ' + $obj.v); return }
+  if ([string]$obj.cmd -ne 'preview') { Save-CtlResult $seq $false ('不认识的命令 ' + $obj.cmd); return }
+
+  $p = $obj.payload
+  $type = 'ask'
+  if ($p -and $p.type) { $type = [string]$p.type }
+  if (@('ask', 'blocked') -notcontains $type) { Save-CtlResult $seq $false ('未知类型 ' + $type); return }
+  $title = '预览：这是一条假数据'
+  if ($p -and $p.title) { $title = [string]$p.title }
+  $detail = @()
+  if ($p -and $p.detail) { $detail = @($p.detail | Select-Object -First 3 | ForEach-Object { [string]$_ }) }
+
+  if ($script:Overlay.Count -gt 0) { Save-CtlResult $seq $false '正有提醒显示，预览已排队放弃'; return }
+
+  $preview = [pscustomobject]@{
+    Id = 'PREVIEW'
+    Type = $type
+    Title = $title
+    Detail = $detail
+    Path = ''
+    From = 'operator'
+    To = 'reviewer'
+    Space = ''
+    Key = 'preview'
+    IndexLine = ''
+    Baseline = $false
+    IsPreview = $true
+  }
+  $script:Current = $preview
+  $count = 0
+  try { $count = Show-Preview $preview } catch { Save-CtlResult $seq $false ('渲染失败 ' + $_.Exception.Message); return }
+  Save-CtlResult $seq $true ('已弹 ' + $count + ' 屏')
+}
 function Show-Alert {
   if ($script:Overlay.Count -gt 0) { return }
   if ($script:Queue.Count -eq 0) { return }
@@ -836,6 +942,7 @@ function Invoke-Tick {
       $stamp = (Get-Item $script:SettingsPath).LastWriteTimeUtc
       if ($stamp -ne $script:SettingsStamp) { Invoke-ReloadSettings }
     }
+    Invoke-CtlCheck
     $signal = $false
     try { $signal = [RemindSignal]::Dirty } catch { }
     $due = ((Get-Date) - $script:LastScan).TotalSeconds -ge [int]$script:Settings.pollSeconds
@@ -865,6 +972,7 @@ function Invoke-Tick {
 }
 
 $script:AllowClose = $false
+$script:CtlStamp = [datetime]::MinValue
 $script:SoundTimer = $null
 $script:WatchFailed = $false
 $script:ScanFailed = $false
