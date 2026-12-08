@@ -72,6 +72,8 @@ try {
       const asset = await fetch(base + m[0]);
       const ct = asset.headers.get('content-type') || '';
       check('C0d /assets 返回 JS 且类型正确', asset.status === 200 && ct.includes('javascript'), String(asset.status) + ' ' + ct);
+      const assetText = await asset.text();
+      check('C0f 前端产物含 SSE 订阅（/api/events）', assetText.indexOf('/api/events') >= 0, 'bundle missing /api/events');
     }
   } else {
     check('C0c 过渡页含设置面板', pageText.includes('提醒器设置'), 'legacy page missing panel');
