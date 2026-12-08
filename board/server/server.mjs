@@ -110,11 +110,30 @@ async function handle(req, res) {
   const p = url.pathname;
 
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
+    const dist = join(BOARD, 'web', 'dist', 'index.html');
+    const legacy = join(BOARD, 'web', 'legacy.html');
+    const file = existsSync(dist) ? dist : legacy;
     try {
-      const html = readFileSync(join(BOARD, 'web', 'index.html'), 'utf8');
+      const html = readFileSync(file, 'utf8');
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
       return res.end(html);
-    } catch (e) { return json(res, 500, { error: '网页文件缺失' }); }
+    } catch (e) { return json(res, 500, { error: '网页文件缺失：先 npm run build' }); }
+  }
+
+  // 构建产物：只允许 /assets/<文件名>，禁止路径穿越
+  if (req.method === 'GET' && p.startsWith('/assets/')) {
+    const name = p.slice('/assets/'.length);
+    if (!/^[A-Za-z0-9._-]+$/.test(name)) return json(res, 400, { error: '非法资源名' });
+    const file = join(BOARD, 'web', 'dist', 'assets', name);
+    if (!existsSync(file)) return json(res, 404, { error: '资源不存在' });
+    const ext = name.slice(name.lastIndexOf('.'));
+    const mime = ext === '.js' ? 'text/javascript; charset=utf-8'
+      : ext === '.css' ? 'text/css; charset=utf-8'
+      : ext === '.svg' ? 'image/svg+xml'
+      : ext === '.woff2' ? 'font/woff2'
+      : 'application/octet-stream';
+    res.writeHead(200, { 'content-type': mime, 'cache-control': 'public, max-age=3600' });
+    return res.end(readFileSync(file));
   }
   if (req.method === 'GET' && p === '/api/session') return json(res, 200, { token: TOKEN, port: PORT });
   if (req.method === 'GET' && p === '/api/spaces') return json(res, 200, spacesPayload());

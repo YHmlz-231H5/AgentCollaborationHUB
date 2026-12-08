@@ -1,32 +1,47 @@
 # 协作看板（board）
 
-> 状态：**P0 静态快照 + P1 后端 + P2 配置 API 已完成**；前端目前是零依赖过渡页，Vite/React 壳待做。
+> 状态：**P0 快照 + P1 前端/后端 + P2 配置面 + P3 预览通道 已完成**。
 > 依据：[方案 §13](../docs/方案-本地协作看板-v1.md) 与 [审核答复](../docs/评审回复-方案-本地协作看板-v1.1.md)。
-> 硬约束：**通道只读**——本目录任何代码都不写协作空间；可写的只有 `board/out/`（已 gitignore）与 `remindme/settings.json`（唯一事实源）。
+> 硬约束：**通道只读**——本目录任何代码都不写协作空间；可写的只有 `board/out/`（gitignore）与 `remindme/settings.json`（唯一事实源）。
 
-## 三种跑法
+## 技术栈
+
+- 后端：`node:http` 零依赖（`server/server.mjs`），只绑 127.0.0.1
+- 前端：Vite + React + TypeScript（`web/`），样式用 CSS 变量，不引 UI 框架
+- 解析：`tools/snapshot.mjs` 一份实现，快照与服务共用
+
+## 跑起来
 
 ```powershell
-# 1) 一次性静态快照（P0，零依赖，最稳）
-node board/tools/snapshot.mjs "D:\某个协作空间" --out board/out/demo
-#   打开 board/out/demo/index.html
+# 0) 首次：装依赖、构建前端
+cd board
+npm install
+npm run build          # 产物进 board/web/dist（gitignore）
 
-# 2) 本地服务 + 过渡页（P1 后端 + P2 配置 API）
-node board/server/server.mjs --port 8787
+# 1) 起服务（前端 + API 同一个端口）
+npm run serve          # = node server/server.mjs --port 8787
 #   浏览器打开 http://127.0.0.1:8787
-#   --port 0 让系统分配；--remindme <目录> 可指向别的提醒器目录（测试用）
 
-# 3) 验收
-pwsh -NoProfile -File board/tools/acceptance.ps1     # P0：11 条
-node board/tools/server-acceptance.mjs               # API：13 条
+# 2) 前端开发（热更新；/api 由 vite 代理到 8787）
+npm run dev            # http://127.0.0.1:5173
+
+# 3) 一次性静态快照（零依赖，不依赖服务）
+node tools/snapshot.mjs "D:\某个协作空间" --out out/demo
+
+# 4) 验收
+node tools/server-acceptance.mjs      # 16 条
+pwsh -NoProfile -File tools/acceptance.ps1   # 11 条
 ```
+
+> 没有 `dist/` 时服务会退回 `web/legacy.html`（原生过渡页），功能可用但没有 React 交互。
 
 ## 接口（全部只绑 127.0.0.1）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/` | 过渡页 `web/index.html` |
-| GET | `/api/session` | 一次性 token（写操作要放在 `x-hub-token`） |
+| GET | `/` | 构建产物（缺失时回退过渡页） |
+| GET | `/assets/<文件名>` | 构建资源；只允许 `[A-Za-z0-9._-]`，禁止穿越 |
+| GET | `/api/session` | 一次性 token（写操作放 `x-hub-token`） |
 | GET | `/api/spaces` | 空间列表 + 状态/条数/时长/最近活动 |
 | GET | `/api/space?p=` | 单空间时间线 + 信件正文（必须在 settings.spaces 白名单内） |
 | GET | `/api/remindme/settings` | 配置 + revision |
@@ -48,18 +63,28 @@ node board/tools/server-acceptance.mjs               # API：13 条
 
 ```text
 board/
-  server/server.mjs          # 零依赖 HTTP：只读 API + 配置 API + 预览
-  web/index.html             # 过渡页（原生 HTML/JS，待 Vite 替换）
-  tools/snapshot.mjs         # P0 快照生成器（零依赖）
+  package.json               # scripts: dev / build / serve / test:api
+  vite.config.ts             # root=web，dev 代理 /api -> 8787
+  tsconfig.json
+  server/server.mjs          # 零依赖 HTTP：只读 API + 配置 API + 预览 + 托管 dist
+  web/
+    index.html               # Vite 入口
+    src/App.tsx              # 三栏：空间 / 时间线 / 信件
+    src/api.ts               # 带 token 的 fetch 封装
+    src/components/SettingsPanel.tsx
+    src/styles.css           # CSS 变量，深色默认
+    legacy.html              # 未构建时的兜底过渡页
+    dist/                    # 构建产物（gitignore）
+  tools/snapshot.mjs         # 快照生成器（零依赖，服务复用其 buildSpace）
   tools/acceptance.ps1       # P0 验收 11 条
-  tools/server-acceptance.mjs# API 验收 13 条（含 token/409/回滚/只读指纹）
-  out/                       # 生成物（gitignore）
+  tools/server-acceptance.mjs# API 验收 16 条
+  out/                       # 快照与日志（gitignore）
 ```
 
 ## 尚未做
 
-- P1 前端：Vite/React 壳、SSE 刷新。
-- P2 前端：settings 表单、预览/回滚按钮（API 已就绪）。
+- SSE 刷新（现在 15 秒轮询；CHANNEL 变更不频繁，够用）。
+- 页面里直接「添加空间」（仍走托盘菜单）。
 - P4：视觉打磨。
 
 ## 边界

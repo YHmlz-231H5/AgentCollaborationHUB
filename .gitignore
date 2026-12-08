@@ -6,6 +6,7 @@ remindme/ctl.json
 remindme/ctl-result.json
 remindme/settings.json.bak
 board/out/
+board/web/dist/
 node_modules/
 
 # OS / editor

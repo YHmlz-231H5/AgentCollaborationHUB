@@ -63,7 +63,20 @@ try {
 
   const page = await fetch(base + '/');
   const pageText = await page.text();
-  check('C0b 首页可打开且含设置面板', page.status === 200 && pageText.includes('协作看板') && pageText.includes('提醒器设置'), String(page.status));
+  const isBuilt = pageText.includes('id="root"');
+  check('C0b 首页可打开（构建产物或过渡页）', page.status === 200 && pageText.includes('协作看板'), String(page.status));
+  if (isBuilt) {
+    const m = pageText.match(/\/assets\/[A-Za-z0-9._-]+\.js/);
+    check('C0c 构建产物 HTML 引用了 JS 资源', !!m, 'no asset ref');
+    if (m) {
+      const asset = await fetch(base + m[0]);
+      const ct = asset.headers.get('content-type') || '';
+      check('C0d /assets 返回 JS 且类型正确', asset.status === 200 && ct.includes('javascript'), String(asset.status) + ' ' + ct);
+    }
+  } else {
+    check('C0c 过渡页含设置面板', pageText.includes('提醒器设置'), 'legacy page missing panel');
+  }
+  check('C0e 路径穿越被拒', (await fetch(base + '/assets/..%2F..%2Fpackage.json')).status >= 400, 'traversal allowed');
 
   const sk = await (await fetch(base + '/api/session')).json();
   const token = sk.token;

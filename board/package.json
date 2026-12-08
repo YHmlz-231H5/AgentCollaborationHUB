@@ -1,0 +1,25 @@
+{
+  "name": "agentcollaborationhub-board",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "AgentCollaborationHUB 协作看板（只读观测 + 提醒器配置面）",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "serve": "node server/server.mjs --port 8787",
+    "test:api": "node tools/server-acceptance.mjs"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}
