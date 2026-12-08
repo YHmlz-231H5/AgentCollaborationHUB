@@ -2,6 +2,11 @@
 remindme/state.json
 remindme/remindme.log
 remindme/remindme.log.1
+remindme/ctl.json
+remindme/ctl-result.json
+remindme/settings.json.bak
+board/out/
+node_modules/
 
 # OS / editor
 Thumbs.db
