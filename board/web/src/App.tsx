@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSpace, listSpaces } from './api';
 import type { Letter, SpaceDetail, SpaceSummary } from './types';
 import SettingsPanel from './components/SettingsPanel';
+import KickoffPanel from './components/KickoffPanel';
 
 // SSE 负责实时刷新；这个间隔只是兜底（EventSource 断线或不支持时）
 const FALLBACK_REFRESH_MS = 60000;
@@ -13,6 +14,7 @@ export default function App() {
   const [detail, setDetail] = useState<SpaceDetail | null>(null);
   const [letter, setLetter] = useState<Letter | null>(null);
   const [cfgOpen, setCfgOpen] = useState(false);
+  const [kickOpen, setKickOpen] = useState(false);
   const [connError, setConnError] = useState('');
   const [live, setLive] = useState(false);
   const activeRef = useRef<string | null>(null);
@@ -86,12 +88,19 @@ export default function App() {
         <span className={'live' + (live ? ' on' : '')} title={live ? 'SSE 实时刷新中' : 'SSE 未连上，退回 60 秒轮询'}>
           <i />{live ? '实时' : '轮询'}
         </span>
+        <button className="primary" onClick={() => setKickOpen(true)}>开一轮协作</button>
         <button onClick={() => setCfgOpen(true)}>提醒器设置</button>
       </header>
 
       <main>
         <aside>
-          {spaces.length === 0 && <div className="empty">还没有空间：点右上角「提醒器设置」→ 监听空间 → 粘贴路径或扫描添加</div>}
+          {spaces.length === 0 && (
+            <div className="empty">
+              <div>还没有空间。</div>
+              <button onClick={() => setKickOpen(true)}>开一轮协作</button>
+              <div className="sub">或到「提醒器设置 → 监听空间」粘贴路径 / 扫描添加</div>
+            </div>
+          )}
           {spaces.map((s) => (
             <div
               key={s.path}
@@ -149,6 +158,12 @@ export default function App() {
       </main>
 
       {cfgOpen && <SettingsPanel onClose={() => setCfgOpen(false)} />}
+      {kickOpen && (
+        <KickoffPanel
+          onClose={() => setKickOpen(false)}
+          onCreated={() => { void loadSpaces(); }}
+        />
+      )}
     </div>
   );
 }

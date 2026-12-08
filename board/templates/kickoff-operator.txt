@@ -1,0 +1,6 @@
+你是操作员。
+协作模板目录：{templateDir}
+协作空间：{spaceDir}
+{codeDirLine}先读协作模板目录里的 提示词-操作员.md 并执行。
+协作空间通道若已存在则直接用，不要覆盖已有信件；缺失时再从协作模板目录复制 agents connection。不要把信写进协作模板目录。
+任务：{task}

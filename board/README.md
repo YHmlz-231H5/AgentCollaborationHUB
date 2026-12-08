@@ -35,6 +35,20 @@ pwsh -NoProfile -File tools/acceptance.ps1   # 11 条
 
 > 没有 `dist/` 时服务会退回 `web/legacy.html`（原生过渡页），功能可用但没有 React 交互。
 
+## 开一轮协作（M1）
+
+顶栏「开一轮协作」一步做完：选/建协作空间 → 写任务 → 生成两段已填好的开场话 → 一键复制。
+
+| 步骤 | 服务端 | 说明 |
+|---|---|---|
+| 探测模板目录 | `GET /api/kickoff/defaults` | 默认 `board/../collab-template`，也接受 `--template` 或请求里手填 |
+| 建空间 + 脚手架 | `POST /api/kickoff/prepare` | 只复制脚本/AGENTS/CHANNEL/机制文档/_templates/.gitignore/.gitattributes；**不复制** `.offset-*` / `.watch-*` / `.heartbeat-*` / `.channel.lock` |
+| 生成话术 | `POST /api/kickoff/render` | 模板在 `board/templates/kickoff-*.txt`，占位全部由 UI 填实，无残留 |
+| 加入监听 | 复用 `PUT /api/remindme/settings` | 同一事实源；非法路径仍 400 |
+
+守卫：空间不能是模板目录/其子目录、不能是 `remindme/`、不能在 `board/` 里、不能是盘根、必须是绝对路径。
+
+基线语义（不弹历史）：先加入监听再让 Agent 发 `ask`；中途才加的空间，历史信不会弹——UI 上有一句话写清。
 ## 接口（全部只绑 127.0.0.1）
 
 | 方法 | 路径 | 说明 |
@@ -49,6 +63,9 @@ pwsh -NoProfile -File tools/acceptance.ps1   # 11 条
 | PUT | `/api/remindme/settings` | 校验 + revision/409 + 原子写 + .bak |
 | POST | `/api/remindme/settings/revert` | 用 .bak 回滚 |
 | POST | `/api/spaces/scan` | 在给定根目录下 4 层内找协作空间（与 remindme 同口径） |
+| GET | `/api/kickoff/defaults` | 探测协作模板目录（缺 `提示词-操作员.md` 时 `valid=false`） |
+| POST | `/api/kickoff/prepare` | 建空间目录 + 复制通道脚手架（跳过锁/游标/心跳；已有信件则 409） |
+| POST | `/api/kickoff/render` | 生成两段开场话（填实模板目录/空间/任务/代码目录） |
 | POST | `/api/remindme/preview` | 递增 seq 写 ctl.json，等提醒器回执（8s 超时） |
 | GET | `/api/remindme/state` | 只给汇总（已提醒/基线计数 + 最近 10 条） |
 
@@ -79,7 +96,7 @@ board/
     dist/                    # 构建产物（gitignore）
   tools/snapshot.mjs         # 快照生成器（零依赖，服务复用其 buildSpace）
   tools/acceptance.ps1       # P0 验收 11 条
-  tools/server-acceptance.mjs# API 验收 25 条
+  tools/server-acceptance.mjs# API 验收 35 条
   out/                       # 快照与日志（gitignore）
 ```
 

@@ -74,6 +74,7 @@ try {
       check('C0d /assets 返回 JS 且类型正确', asset.status === 200 && ct.includes('javascript'), String(asset.status) + ' ' + ct);
       const assetText = await asset.text();
       check('C0f 前端产物含 SSE 订阅（/api/events）', assetText.indexOf('/api/events') >= 0, 'bundle missing /api/events');
+      check('C0g 前端产物含开协作入口（/api/kickoff/render）', assetText.indexOf('/api/kickoff/render') >= 0, 'bundle missing kickoff');
     }
   } else {
     check('C0c 过渡页含设置面板', pageText.includes('提醒器设置'), 'legacy page missing panel');
@@ -186,6 +187,53 @@ try {
   })();
   check('C15 SSE 头与 ready 事件', sse.ct.includes('text/event-stream') && sse.buf.indexOf('event: ready') >= 0, sse.ct);
   check('C16 CHANNEL.log 变更推送 dirty', sse.buf.indexOf('event: dirty') >= 0 && sse.buf.indexOf('spaceA') >= 0, sse.buf.slice(0, 160));
+
+  // ---- M1：开协作向导 K1–K5 ----
+  const templateDir = join(root, 'collab-template');
+  const newSpace = join(tmp, 'newspace');
+  const fingerprintPreset = hashDir(space);
+
+  const r1 = await fetch(base + '/api/kickoff/render', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-token': token },
+    body: JSON.stringify({ templateDir: templateDir, spaceDir: newSpace, task: '把 X 做成 Y', codeDir: join(tmp, 'code') }),
+  });
+  const k1 = await r1.json();
+  const both = (k1.operatorText || '') + '\n' + (k1.reviewerText || '');
+  const noPlaceholder = both.indexOf('{templateDir}') < 0 && both.indexOf('{spaceDir}') < 0 && both.indexOf('{task}') < 0 && both.indexOf('这次要放协作的空目录') < 0;
+  check('K1 两段文本填实占位且无残留', r1.status === 200 && both.includes(templateDir) && both.includes(newSpace) && both.includes('把 X 做成 Y') && noPlaceholder, JSON.stringify(k1).slice(0, 160));
+  check('K1b 代码目录写进操作员段', (k1.operatorText || '').includes('代码目录：' + join(tmp, 'code')), 'missing codeDir line');
+
+  const p1 = await fetch(base + '/api/kickoff/prepare', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-token': token },
+    body: JSON.stringify({ spaceDir: newSpace, createScaffold: true }),
+  });
+  const k2 = await p1.json();
+  const chan = join(newSpace, 'agents connection', 'CHANNEL.log');
+  const p1files = existsSync(join(newSpace, 'agents connection', 'channel.ps1'));
+  check('K2 prepare 建通道脚手架', p1.status === 200 && existsSync(chan) && p1files && (k2.created || []).length > 0, JSON.stringify(k2).slice(0, 160));
+  const noRunState = !existsSync(join(newSpace, 'agents connection', '.channel.lock')) && !existsSync(join(newSpace, 'agents connection', '.offset-operator'));
+  check('K2b 不复制锁/游标/心跳', noRunState, 'run-state copied');
+
+  const p2 = await fetch(base + '/api/kickoff/prepare', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-token': token },
+    body: JSON.stringify({ spaceDir: space, createScaffold: true }),
+  });
+  check('K2c 已有信件的空间拒绝脚手架覆盖（409）', p2.status === 409, String(p2.status));
+
+  const r2 = await fetch(base + '/api/kickoff/render', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-token': token },
+    body: JSON.stringify({ templateDir: templateDir, spaceDir: space, task: '仅生成话术' }),
+  });
+  check('K3 render 不改动已有空间', r2.status === 200 && hashDir(space) === fingerprintPreset, 'fingerprint changed');
+
+  const cfg4 = await (await fetch(base + '/api/remindme/settings')).json();
+  const addBoth = await fetch(base + '/api/remindme/settings', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-hub-token': token }, body: JSON.stringify({ revision: cfg4.revision, settings: { spaces: [space, newSpace] } }) });
+  const cfg5 = await (await fetch(base + '/api/remindme/settings')).json();
+  check('K4 新空间可加入监听（同一 settings）', addBoth.status === 200 && cfg5.settings.spaces.length === 2, JSON.stringify(cfg5.settings.spaces));
+
+  const guard1 = await fetch(base + '/api/kickoff/prepare', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-token': token }, body: JSON.stringify({ spaceDir: templateDir, createScaffold: true }) });
+  const guard2 = await fetch(base + '/api/kickoff/render', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-token': token }, body: JSON.stringify({ templateDir: templateDir, spaceDir: 'relative/path', task: 'x' }) });
+  check('K5 路径守卫：模板目录 / 相对路径都被拒', guard1.status === 400 && guard2.status === 400, String(guard1.status) + '/' + String(guard2.status));
 } catch (e) {
   fail++; console.log('[FAIL] 异常 :: ' + e.message);
 } finally {

@@ -3,7 +3,7 @@
 // 端口默认 8787，只绑 127.0.0.1；写操作需要一次性 token。
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, existsSync, statSync, copyFileSync, renameSync, unlinkSync, mkdirSync, readdirSync, watch } from 'node:fs';
-import { join, resolve, dirname } from 'node:path';
+import { join, resolve, dirname, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { buildSpace } from '../tools/snapshot.mjs';
@@ -97,6 +97,94 @@ function recentOf(v, n) {
   return [];
 }
 
+// ---------------- 开协作向导 ----------------
+const TEMPLATES = join(BOARD, 'templates');
+
+function detectTemplateDir() {
+  const fromArg = argOf('--template', '');
+  const candidates = [];
+  if (fromArg) candidates.push(resolve(fromArg));
+  candidates.push(resolve(BOARD, '..', 'collab-template'));
+  candidates.push(resolve(process.cwd(), 'collab-template'));
+  for (const c of candidates) {
+    if (existsSync(join(c, '提示词-操作员.md'))) return { dir: c, valid: true, candidates: candidates };
+  }
+  return { dir: candidates[0], valid: false, candidates: candidates };
+}
+
+function insideOf(child, parent) {
+  const c = resolve(child).toLowerCase();
+  const p = resolve(parent).toLowerCase();
+  return c === p || c.startsWith(p.endsWith(sep) ? p : p + sep);
+}
+
+// 返回错误文案；空串表示路径合法
+function guardSpacePath(spaceDir, templateDir) {
+  if (!spaceDir) return '协作空间路径不能为空';
+  if (!isAbsolute(spaceDir)) return '协作空间必须是绝对路径';
+  if (resolve(spaceDir) === dirname(resolve(spaceDir))) return '不能把磁盘根目录当协作空间';
+  if (templateDir && insideOf(spaceDir, templateDir)) return '协作空间不能是协作模板目录（或其子目录）';
+  if (insideOf(spaceDir, REMINDME)) return '协作空间不能是提醒器目录';
+  if (insideOf(spaceDir, BOARD)) return '协作空间不能放在看板目录里';
+  return '';
+}
+
+const SCAFFOLD_EXCLUDE = /^(\.offset-|\.watch-|\.heartbeat-|\.channel\.lock$)/;
+
+function scaffoldSpace(templateDir, spaceDir) {
+  const src = join(templateDir, 'agents connection');
+  if (!existsSync(src)) return { status: 400, body: { ok: false, error: '模板目录缺 agents connection：' + src } };
+  const dst = join(spaceDir, 'agents connection');
+  const logPath = join(dst, 'CHANNEL.log');
+  if (existsSync(logPath)) {
+    const lines = readFileSync(logPath, 'utf8').split(/\r?\n/);
+    const live = lines.some(function (l) { const t = l.trim(); return t && !t.startsWith('#'); });
+    if (live) return { status: 409, body: { ok: false, error: '该空间已有通道且写过信，不能用脚手架覆盖；请改用「已有空间」模式' } };
+  }
+  mkdirSync(dst, { recursive: true });
+  const created = [];
+  const skipped = [];
+  for (const name of readdirSync(src, { withFileTypes: true })) {
+    if (SCAFFOLD_EXCLUDE.test(name.name)) continue;
+    const from = join(src, name.name);
+    const to = join(dst, name.name);
+    if (existsSync(to)) { skipped.push(name.name); continue; }
+    if (name.isDirectory()) { copyDirRecursive(from, to); created.push(name.name + '/'); }
+    else { copyFileSync(from, to); created.push(name.name); }
+  }
+  return { status: 200, body: { ok: true, spaceDir: spaceDir, created: created, skipped: skipped } };
+}
+
+function copyDirRecursive(from, to) {
+  mkdirSync(to, { recursive: true });
+  for (const e of readdirSync(from, { withFileTypes: true })) {
+    const f = join(from, e.name);
+    const t = join(to, e.name);
+    if (e.isDirectory()) copyDirRecursive(f, t);
+    else copyFileSync(f, t);
+  }
+}
+
+function readTemplate(name) {
+  const p = join(TEMPLATES, name);
+  if (!existsSync(p)) throw new Error('缺模板文件：' + name);
+  return readFileSync(p, 'utf8');
+}
+
+function renderKickoff(input) {
+  const codeLine = input.codeDir ? '代码目录：' + input.codeDir + '\n' : '';
+  const fill = function (text) {
+    return text
+      .split('{templateDir}').join(input.templateDir)
+      .split('{spaceDir}').join(input.spaceDir)
+      .split('{task}').join(input.task)
+      .split('{codeDirLine}').join(codeLine);
+  };
+  return {
+    operatorText: fill(readTemplate('kickoff-operator.txt')),
+    reviewerText: fill(readTemplate('kickoff-reviewer.txt')),
+  };
+}
 // ---------------- SSE：变更推送 ----------------
 const sseClients = new Set();
 const watchedDirs = new Map();
@@ -262,6 +350,52 @@ async function handle(req, res) {
     req.on('close', function () { sseClients.delete(res); });
     req.on('error', function () { sseClients.delete(res); });
     return;
+  }
+  // ---------------- 开协作向导 ----------------
+  if (req.method === 'GET' && p === '/api/kickoff/defaults') {
+    const tpl = detectTemplateDir();
+    return json(res, 200, {
+      templateDir: tpl.dir,
+      templateDirValid: tpl.valid,
+      remindmeDir: REMINDME,
+      defaultSpaceRoot: '',
+    });
+  }
+
+  if (req.method === 'POST' && p === '/api/kickoff/prepare') {
+    const body = await readBody(req);
+    const spaceDir = String((body && body.spaceDir) || '').trim();
+    const createScaffold = !!(body && body.createScaffold);
+    const tpl = detectTemplateDir();
+    const bad = guardSpacePath(spaceDir, tpl.dir);
+    if (bad) return json(res, 400, { ok: false, error: bad });
+    if (!createScaffold) return json(res, 200, { ok: true, spaceDir: spaceDir, created: [], skipped: [] });
+    try {
+      const r = scaffoldSpace(tpl.dir, spaceDir);
+      return json(res, r.status, r.body);
+    } catch (e) {
+      return json(res, 500, { ok: false, error: '复制脚手架失败：' + e.message });
+    }
+  }
+
+  if (req.method === 'POST' && p === '/api/kickoff/render') {
+    const body = await readBody(req);
+    const tplDir = String((body && body.templateDir) || '').trim() || detectTemplateDir().dir;
+    const spaceDir = String((body && body.spaceDir) || '').trim();
+    const task = String((body && body.task) || '').trim();
+    const codeDir = String((body && body.codeDir) || '').trim();
+    if (!task) return json(res, 400, { ok: false, error: '任务不能为空' });
+    const bad = guardSpacePath(spaceDir, tplDir);
+    if (bad) return json(res, 400, { ok: false, error: bad });
+    if (!existsSync(join(tplDir, '提示词-操作员.md'))) {
+      return json(res, 400, { ok: false, error: '模板目录无效（缺 提示词-操作员.md）：' + tplDir });
+    }
+    try {
+      const out = renderKickoff({ templateDir: tplDir, spaceDir: spaceDir, task: task, codeDir: codeDir });
+      return json(res, 200, { ok: true, operatorText: out.operatorText, reviewerText: out.reviewerText });
+    } catch (e) {
+      return json(res, 500, { ok: false, error: '生成开场话失败：' + e.message });
+    }
   }
   if (req.method === 'GET' && p === '/api/spaces') return json(res, 200, spacesPayload());
   if (req.method === 'GET' && p === '/api/remindme/settings') return json(res, 200, settingsPayload());

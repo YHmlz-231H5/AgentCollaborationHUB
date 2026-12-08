@@ -1,0 +1,135 @@
+import { useEffect, useState } from 'react';
+import { getSettings, kickoffDefaults, kickoffPrepare, kickoffRender, saveSettings } from '../api';
+
+type Msg = { text: string; ok: boolean } | null;
+
+export default function KickoffPanel({ onClose, onCreated }: { onClose: () => void; onCreated?: (space: string) => void }) {
+  const [templateDir, setTemplateDir] = useState('');
+  const [templateOk, setTemplateOk] = useState(false);
+  const [spaceDir, setSpaceDir] = useState('');
+  const [task, setTask] = useState('');
+  const [codeDir, setCodeDir] = useState('');
+  const [createScaffold, setCreateScaffold] = useState(true);
+  const [joinWatch, setJoinWatch] = useState(true);
+  const [operatorText, setOperatorText] = useState('');
+  const [reviewerText, setReviewerText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const d = await kickoffDefaults();
+        setTemplateDir(d.templateDir);
+        setTemplateOk(d.templateDirValid);
+        if (!d.templateDirValid) setMsg({ text: '没探测到模板目录（缺 提示词-操作员.md），请手动填。', ok: false });
+      } catch (e: any) {
+        setMsg({ text: '读默认值失败：' + e.message, ok: false });
+      }
+    })();
+  }, []);
+
+  const copy = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setMsg({ text: label + '已复制。', ok: true });
+    } catch {
+      setMsg({ text: '浏览器拒绝剪贴板，请手动全选复制。', ok: false });
+    }
+  };
+
+  const onGenerate = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      if (!spaceDir.trim()) throw new Error('协作空间路径不能为空');
+      if (!task.trim()) throw new Error('任务不能为空');
+
+      if (createScaffold) {
+        const p = await kickoffPrepare(spaceDir.trim(), true);
+        if (p.created && p.created.length) {
+          setMsg({ text: '已建通道脚手架：' + p.created.slice(0, 4).join('、') + (p.created.length > 4 ? ' 等' : '') + '。', ok: true });
+        }
+      }
+
+      const r = await kickoffRender({ templateDir: templateDir.trim(), spaceDir: spaceDir.trim(), task: task.trim(), codeDir: codeDir.trim() });
+      setOperatorText(r.operatorText);
+      setReviewerText(r.reviewerText);
+
+      if (joinWatch) {
+        const cfg = await getSettings();
+        if (!cfg.settings.spaces.includes(spaceDir.trim())) {
+          await saveSettings(cfg.revision, { spaces: [...cfg.settings.spaces, spaceDir.trim()] });
+          onCreated?.(spaceDir.trim());
+          setMsg({ text: '已生成，并写入监听。请确认托盘提醒器在跑；先监听再发 ask，历史信不会弹。', ok: true });
+        } else {
+          setMsg({ text: '已生成（该空间已在监听里）。', ok: true });
+        }
+      } else {
+        setMsg({ text: '已生成，未改 settings（仅生成话术）。', ok: true });
+      }
+    } catch (e: any) {
+      setMsg({ text: '失败：' + (e.payload?.error || e.message), ok: false });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const box = (text: string, label: string, setLocal: (v: string) => void) => (
+    <div className="kick-block">
+      <div className="kick-head">
+        <span>{label}</span>
+        <button onClick={() => void copy(text, label)} disabled={!text}>复制</button>
+      </div>
+      <textarea readOnly value={text} rows={8} onChange={(e) => setLocal(e.target.value)} />
+    </div>
+  );
+
+  return (
+    <div className="overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="card">
+        <h2>开一轮协作</h2>
+        <p className="hint">选/建空间 → 写任务 → 生成两段开场话，一键复制贴进两个会话。看板不替你唤醒、也不写 CHANNEL。</p>
+
+        <div className="grid">
+          <label htmlFor="k-tpl">协作模板目录</label>
+          <div className="kick-row">
+            <input id="k-tpl" type="text" value={templateDir} onChange={(e) => setTemplateDir(e.target.value)} />
+            <span className={'tag ' + (templateOk ? 'ok' : 'bad')}>{templateOk ? '已探测' : '未校验'}</span>
+          </div>
+
+          <label htmlFor="k-space">协作空间</label>
+          <input id="k-space" type="text" value={spaceDir} placeholder="绝对路径；已有空间或要新建的目录" onChange={(e) => setSpaceDir(e.target.value)} />
+
+          <label htmlFor="k-task">任务</label>
+          <textarea id="k-task" value={task} rows={3} placeholder="一两句话：这次要做成什么" onChange={(e) => setTask(e.target.value)} />
+
+          <label htmlFor="k-code">代码目录（可选）</label>
+          <input id="k-code" type="text" value={codeDir} placeholder="不填就写在协作空间里" onChange={(e) => setCodeDir(e.target.value)} />
+
+          <label>选项</label>
+          <div className="kick-checks">
+            <label><input type="checkbox" checked={createScaffold} onChange={(e) => setCreateScaffold(e.target.checked)} /> 空间还没有通道时，复制一份脚手架</label>
+            <label><input type="checkbox" checked={joinWatch} onChange={(e) => setJoinWatch(e.target.checked)} /> 生成后加入提醒器监听</label>
+          </div>
+        </div>
+
+        <p className="hint">先加入监听再让 Agent 发 ask；中途才加的话，历史信不会弹。</p>
+
+        {operatorText && (
+          <div className="kick-out">
+            {box(operatorText, '发给操作员', setOperatorText)}
+            {box(reviewerText, '发给审核员', setReviewerText)}
+          </div>
+        )}
+
+        {msg && <div className={'msg' + (msg.ok ? ' ok' : ' bad')}>{msg.text}</div>}
+
+        <div className="foot">
+          <button onClick={onClose}>关闭</button>
+          <button className="primary" onClick={onGenerate} disabled={busy}>{busy ? '生成中…' : (operatorText ? '重新生成' : '生成开场话')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}

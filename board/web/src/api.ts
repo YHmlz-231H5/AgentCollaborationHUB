@@ -31,6 +31,26 @@ export function getSpace(path: string) {
   return jsonFetch<{ space: SpaceDetail }>('/api/space?p=' + encodeURIComponent(path));
 }
 
+export function kickoffDefaults() {
+  return jsonFetch<{ templateDir: string; templateDirValid: boolean; remindmeDir: string }>('/api/kickoff/defaults');
+}
+
+export async function kickoffPrepare(spaceDir: string, createScaffold: boolean) {
+  return jsonFetch<{ ok: boolean; spaceDir: string; created: string[]; skipped: string[] }>('/api/kickoff/prepare', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-hub-token': await getToken() },
+    body: JSON.stringify({ spaceDir, createScaffold }),
+  });
+}
+
+export async function kickoffRender(input: { templateDir: string; spaceDir: string; task: string; codeDir?: string }) {
+  return jsonFetch<{ ok: boolean; operatorText: string; reviewerText: string }>('/api/kickoff/render', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-hub-token': await getToken() },
+    body: JSON.stringify(input),
+  });
+}
+
 export async function scanSpaces(root: string) {
   return jsonFetch<{ root: string; candidates: string[] }>('/api/spaces/scan', {
     method: 'POST',
