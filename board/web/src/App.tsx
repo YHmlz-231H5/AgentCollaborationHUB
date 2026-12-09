@@ -162,6 +162,7 @@ export default function App() {
         <KickoffPanel
           onClose={() => setKickOpen(false)}
           onCreated={() => { void loadSpaces(); }}
+          defaultSpace={activePath}
         />
       )}
     </div>

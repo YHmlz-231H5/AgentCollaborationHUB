@@ -3,7 +3,7 @@ import { getSettings, kickoffDefaults, kickoffPrepare, kickoffRender, saveSettin
 
 type Msg = { text: string; ok: boolean } | null;
 
-export default function KickoffPanel({ onClose, onCreated }: { onClose: () => void; onCreated?: (space: string) => void }) {
+export default function KickoffPanel({ onClose, onCreated, defaultSpace }: { onClose: () => void; onCreated?: (space: string) => void; defaultSpace?: string | null }) {
   const [templateDir, setTemplateDir] = useState('');
   const [templateOk, setTemplateOk] = useState(false);
   const [spaceDir, setSpaceDir] = useState('');
@@ -18,6 +18,10 @@ export default function KickoffPanel({ onClose, onCreated }: { onClose: () => vo
 
   useEffect(() => {
     void (async () => {
+      if (defaultSpace) {
+        setSpaceDir(defaultSpace);
+        setCreateScaffold(false);   // 已选中的空间通常已有通道，默认不复制
+      }
       try {
         const d = await kickoffDefaults();
         setTemplateDir(d.templateDir);
@@ -45,10 +49,17 @@ export default function KickoffPanel({ onClose, onCreated }: { onClose: () => vo
       if (!spaceDir.trim()) throw new Error('协作空间路径不能为空');
       if (!task.trim()) throw new Error('任务不能为空');
 
+      let scaffoldNote = '';
       if (createScaffold) {
-        const p = await kickoffPrepare(spaceDir.trim(), true);
-        if (p.created && p.created.length) {
-          setMsg({ text: '已建通道脚手架：' + p.created.slice(0, 4).join('、') + (p.created.length > 4 ? ' 等' : '') + '。', ok: true });
+        try {
+          const p = await kickoffPrepare(spaceDir.trim(), true);
+          if (p.created && p.created.length) {
+            scaffoldNote = '已建通道脚手架：' + p.created.slice(0, 4).join('、') + (p.created.length > 4 ? ' 等' : '') + '。';
+          }
+        } catch (e: any) {
+          // 409 = 该空间已有通道和信件：跳过复制，继续生成话术（评审软跟进 1）
+          if (e.status === 409) scaffoldNote = '该空间已有通道，已跳过复制。';
+          else throw e;
         }
       }
 
@@ -61,12 +72,12 @@ export default function KickoffPanel({ onClose, onCreated }: { onClose: () => vo
         if (!cfg.settings.spaces.includes(spaceDir.trim())) {
           await saveSettings(cfg.revision, { spaces: [...cfg.settings.spaces, spaceDir.trim()] });
           onCreated?.(spaceDir.trim());
-          setMsg({ text: '已生成，并写入监听。请确认托盘提醒器在跑；先监听再发 ask，历史信不会弹。', ok: true });
+          setMsg({ text: [scaffoldNote, '已生成，并写入监听。请确认托盘提醒器在跑；先监听再发 ask，历史信不会弹。'].filter(Boolean).join(' '), ok: true });
         } else {
-          setMsg({ text: '已生成（该空间已在监听里）。', ok: true });
+          setMsg({ text: [scaffoldNote, '已生成（该空间已在监听里）。'].filter(Boolean).join(' '), ok: true });
         }
       } else {
-        setMsg({ text: '已生成，未改 settings（仅生成话术）。', ok: true });
+        setMsg({ text: [scaffoldNote, '已生成，未改 settings（仅生成话术）。'].filter(Boolean).join(' '), ok: true });
       }
     } catch (e: any) {
       setMsg({ text: '失败：' + (e.payload?.error || e.message), ok: false });
