@@ -460,3 +460,39 @@ button.ghost:hover:not(:disabled) { background: #262626; border-color: var(--lin
 @media (max-width: 1100px) {
   .hdr-center { position: static; transform: none; margin: 0 8px; }
 }
+/* ---------- 流水行：发信人色条 + 方向标 ---------- */
+.row { position: relative; padding-left: 16px; }
+.row::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background 0.15s ease;
+}
+.row.from-operator::before { background: var(--accent); }
+.row.from-reviewer::before { background: var(--info); }
+.row:hover::before { filter: brightness(1.25); }
+
+.dir {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: var(--fs-xs);
+  color: var(--dim-2);
+  letter-spacing: 0.2px;
+}
+.dir i { font-style: normal; color: #4a4a4a; }
+.dir-all { color: var(--ok); }
+.dir-all i { color: var(--ok); }
+
+/* 流水栏变窄时只留色条，让标题有空间 */
+.col { container-type: inline-size; }
+@container (max-width: 420px) {
+  .dir { display: none; }
+}

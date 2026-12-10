@@ -30,6 +30,13 @@ function loadLayout(): Layout {
 }
 
 // 索引行里的时间是 UTC（…Z），展示时转成本机时区
+// 角色缩写：取前两个字母；广播保留 all
+function shortRole(name: string): string {
+  if (!name) return '?';
+  if (name === 'all') return 'all';
+  return name.slice(0, 2).toLowerCase();
+}
+
 function fmtTime(at: string): string {
   const t = Date.parse(at);
   if (Number.isNaN(t)) return at;
@@ -267,13 +274,17 @@ export default function App() {
               {entries.map((e) => (
                 <div
                   key={e.file}
-                  className={'row' + (letter?.file === e.file ? ' on' : '')}
+                  className={'row from-' + String(e.from).toLowerCase() + (letter?.file === e.file ? ' on' : '')}
                   role="button"
                   tabIndex={0}
+                  title={e.from + ' → ' + e.to + ' · ' + fmtTime(e.at) + '（UTC ' + e.at + '）'}
                   onClick={() => { setLetter(e); setLayout((l) => (l.rightHidden ? { ...l, rightHidden: false } : l)); }}
                   onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setLetter(e); setLayout((l) => (l.rightHidden ? { ...l, rightHidden: false } : l)); } }}
                 >
                   <span className="id">{e.id}</span>
+                  <span className={'dir' + (String(e.to).toLowerCase() === 'all' ? ' dir-all' : '')}>
+                    {shortRole(e.from)}<i>{String(e.to).toLowerCase() === 'all' ? '⇢' : '→'}</i>{shortRole(e.to)}
+                  </span>
                   <span className={'type t-' + e.type}>{e.type}</span>
                   <span className="title">{e.title}</span>
                   <span className="time" title={e.at}>{fmtTime(e.at)}</span>
