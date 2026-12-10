@@ -198,54 +198,77 @@ input:focus, select:focus { outline: none; border-color: var(--accent); }
 .msg { margin-top: var(--s2); font-size: var(--fs-sm); }
 .msg.ok { color: var(--ok); }
 .msg.bad { color: var(--bad); }
-/* ---------- 开一轮协作（两栏结果区，无嵌套滚动） ---------- */
+/* ---------- 开一轮协作（单一宽形态：参数常显 + 下方两栏） ---------- */
 .empty { flex-direction: column; gap: 10px; }
 .empty .sub { font-size: var(--fs-xs); color: var(--dim-2); }
 
-.kick-card { display: flex; flex-direction: column; gap: var(--s2); max-height: 88vh; overflow: auto; }
-.kick-card.wide { width: min(1120px, 96vw); height: 88vh; max-height: 88vh; overflow: hidden; }
-.kick-top { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; }
+.kick-card {
+  width: min(1120px, 96vw);
+  height: 88vh;
+  max-height: 88vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.kick-top { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; flex: none; }
 .kick-top h2 { margin: 0; font-size: var(--fs-lg); color: var(--fg); }
 .hint.inline { margin: 0; }
 
-/* 生成后：表单收成一行摘要 */
-.kick-summary { display: flex; align-items: center; gap: var(--s3); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); font-size: var(--fs-sm); }
-.kick-summary .line { display: flex; gap: 8px; min-width: 0; }
-.kick-summary .k { color: var(--dim-2); flex: none; }
-.kick-summary .v { color: var(--fg); font-family: Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kick-summary .line:first-child { flex: 0 1 46%; }
-.kick-summary .line:nth-child(2) { flex: 1 1 auto; }
-
-.kick-row { display: flex; gap: var(--s1); align-items: center; }
-.kick-row input { flex: 1; }
+.kick-params {
+  flex: none;
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.kick-params > label { font-size: var(--fs-sm); color: var(--dim); }
+.kp-field { display: flex; gap: var(--s1); align-items: center; min-width: 0; }
+.kp-field input { flex: 1; min-width: 0; }
 .tag { flex: none; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-xs); }
 .tag.ok { color: var(--ok); background: rgba(76, 175, 125, 0.14); }
 .tag.bad { color: var(--bad); background: rgba(224, 90, 90, 0.14); }
-.kick-checks { display: flex; flex-direction: column; gap: 6px; }
+.kick-checks { display: flex; gap: var(--s3); flex-wrap: wrap; }
 .kick-checks label { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--fg); }
 
-/* 结果区：左右两栏，各自滚动，外面不滚 */
+/* 结果区：始终存在；没生成时是占位，生成后两栏各自滚动 */
 .kick-out { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.kick-out.pending { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line); border-radius: var(--r); }
+.kick-placeholder { max-width: 48ch; padding: var(--s4); color: var(--dim-2); font-size: var(--fs-sm); line-height: 1.9; text-align: center; }
 .kick-block { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); overflow: hidden; }
 .kick-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); color: var(--dim); background: var(--panel-hi); }
 .kick-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px 12px; }
 .kick-body pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 
-/* 细滚动条：只作用在结果区与表单 textarea */
-.kick-body::-webkit-scrollbar, .kick-card textarea::-webkit-scrollbar { width: 6px; height: 6px; }
-.kick-body::-webkit-scrollbar-thumb, .kick-card textarea::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
-.kick-body::-webkit-scrollbar-thumb:hover, .kick-card textarea::-webkit-scrollbar-thumb:hover { background: #444; }
-.kick-body::-webkit-scrollbar-track, .kick-card textarea::-webkit-scrollbar-track { background: transparent; }
-
-.kick-foot { flex: none; display: flex; align-items: center; gap: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--line); }
+.kick-foot { flex: none; display: flex; align-items: center; gap: var(--s2); padding-top: 10px; border-top: 1px solid var(--line); }
 .msg.inline { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kick-foot .hint.inline { flex: 0 1 auto; color: var(--dim-2); font-size: var(--fs-xs); }
 
 .card textarea { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: #0f0f0f; color: var(--fg); font: var(--fs-sm)/1.6 inherit; resize: vertical; }
 .card textarea:focus { outline: none; border-color: var(--accent); }
 
+/* 细滚动条：结果区、左侧空间栏、中间时间线、右侧正文 */
+.kick-body::-webkit-scrollbar,
+aside::-webkit-scrollbar,
+.col::-webkit-scrollbar,
+.kick-card textarea::-webkit-scrollbar { width: 6px; height: 6px; }
+.kick-body::-webkit-scrollbar-thumb,
+aside::-webkit-scrollbar-thumb,
+.col::-webkit-scrollbar-thumb,
+.kick-card textarea::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+.kick-body::-webkit-scrollbar-thumb:hover,
+aside::-webkit-scrollbar-thumb:hover,
+.col::-webkit-scrollbar-thumb:hover,
+.kick-card textarea::-webkit-scrollbar-thumb:hover { background: #454545; }
+.kick-body::-webkit-scrollbar-track,
+aside::-webkit-scrollbar-track,
+.col::-webkit-scrollbar-track,
+.kick-card textarea::-webkit-scrollbar-track { background: transparent; }
+
 @media (max-width: 880px) {
-  .kick-card.wide { width: 96vw; height: 92vh; }
+  .kick-card { width: 96vw; height: 92vh; }
   .kick-out { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
-  .kick-summary { flex-wrap: wrap; }
+  .kick-params { grid-template-columns: 88px minmax(0, 1fr); }
 }

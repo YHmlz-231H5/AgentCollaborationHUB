@@ -15,10 +15,9 @@ export default function KickoffPanel({ onClose, onCreated, defaultSpace }: { onC
   const [reviewerText, setReviewerText] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
-  const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
-    if (defaultSpace) setSpaceDir(defaultSpace);   // 只预填；脚手架仍默认勾上，撞到已有通道会走 409 降级
+    if (defaultSpace) setSpaceDir(defaultSpace);
     void (async () => {
       try {
         const d = await kickoffDefaults();
@@ -63,7 +62,6 @@ export default function KickoffPanel({ onClose, onCreated, defaultSpace }: { onC
       const r = await kickoffRender({ templateDir: templateDir.trim(), spaceDir: spaceDir.trim(), task: task.trim(), codeDir: codeDir.trim() });
       setOperatorText(r.operatorText);
       setReviewerText(r.reviewerText);
-      setCollapsed(true);
 
       if (joinWatch) {
         const cfg = await getSettings();
@@ -85,65 +83,60 @@ export default function KickoffPanel({ onClose, onCreated, defaultSpace }: { onC
   };
 
   const hasOutput = !!(operatorText || reviewerText);
-  const wid = hasOutput && collapsed;
 
   return (
     <div className="overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={'card kick-card' + (wid ? ' wide' : '')}>
+      <div className="card kick-card">
         <div className="kick-top">
           <h2>开一轮协作</h2>
           <span className="hint inline">选/建空间 → 写任务 → 生成两段开场话，一键复制贴进两个会话。</span>
         </div>
 
-        {wid ? (
-          <div className="kick-summary">
-            <div className="line"><span className="k">空间</span><span className="v">{spaceDir}</span></div>
-            <div className="line"><span className="k">任务</span><span className="v">{task}</span></div>
-            <button onClick={() => setCollapsed(false)}>修改</button>
+        <div className="kick-params">
+          <label htmlFor="k-tpl">协作模板目录</label>
+          <div className="kp-field">
+            <input id="k-tpl" type="text" value={templateDir} onChange={(e) => setTemplateDir(e.target.value)} />
+            <span className={'tag ' + (templateOk ? 'ok' : 'bad')}>{templateOk ? '已探测' : '未校验'}</span>
           </div>
-        ) : (
-          <div className="grid">
-            <label htmlFor="k-tpl">协作模板目录</label>
-            <div className="kick-row">
-              <input id="k-tpl" type="text" value={templateDir} onChange={(e) => setTemplateDir(e.target.value)} />
-              <span className={'tag ' + (templateOk ? 'ok' : 'bad')}>{templateOk ? '已探测' : '未校验'}</span>
-            </div>
 
-            <label htmlFor="k-space">协作空间</label>
-            <input id="k-space" type="text" value={spaceDir} placeholder="绝对路径；已有空间或要新建的目录" onChange={(e) => setSpaceDir(e.target.value)} />
+          <label htmlFor="k-space">协作空间</label>
+          <input id="k-space" type="text" value={spaceDir} placeholder="绝对路径；已有空间或要新建的目录" onChange={(e) => setSpaceDir(e.target.value)} />
 
-            <label htmlFor="k-task">任务</label>
-            <textarea id="k-task" value={task} rows={2} placeholder="一两句话：这次要做成什么" onChange={(e) => setTask(e.target.value)} />
+          <label htmlFor="k-task">任务</label>
+          <textarea id="k-task" value={task} rows={2} placeholder="一两句话：这次要做成什么" onChange={(e) => setTask(e.target.value)} />
 
-            <label htmlFor="k-code">代码目录（可选）</label>
-            <input id="k-code" type="text" value={codeDir} placeholder="不填就写在协作空间里" onChange={(e) => setCodeDir(e.target.value)} />
+          <label htmlFor="k-code">代码目录</label>
+          <input id="k-code" type="text" value={codeDir} placeholder="可选；不填就写在协作空间里" onChange={(e) => setCodeDir(e.target.value)} />
 
-            <label>选项</label>
-            <div className="kick-checks">
-              <label><input type="checkbox" checked={createScaffold} onChange={(e) => setCreateScaffold(e.target.checked)} /> 空间还没有通道时，复制一份脚手架</label>
-              <label><input type="checkbox" checked={joinWatch} onChange={(e) => setJoinWatch(e.target.checked)} /> 生成后加入提醒器监听</label>
-            </div>
+          <label>选项</label>
+          <div className="kick-checks">
+            <label><input type="checkbox" checked={createScaffold} onChange={(e) => setCreateScaffold(e.target.checked)} /> 空间还没有通道时，复制一份脚手架</label>
+            <label><input type="checkbox" checked={joinWatch} onChange={(e) => setJoinWatch(e.target.checked)} /> 生成后加入提醒器监听</label>
           </div>
-        )}
+        </div>
 
-        {hasOutput && (
-          <div className="kick-out">
-            <section className="kick-block">
-              <div className="kick-head">
-                <span>发给操作员</span>
-                <button onClick={() => void copy(operatorText, '操作员段')}>复制</button>
-              </div>
-              <div className="kick-body"><pre>{operatorText}</pre></div>
-            </section>
-            <section className="kick-block">
-              <div className="kick-head">
-                <span>发给审核员</span>
-                <button onClick={() => void copy(reviewerText, '审核员段')}>复制</button>
-              </div>
-              <div className="kick-body"><pre>{reviewerText}</pre></div>
-            </section>
-          </div>
-        )}
+        <div className={'kick-out' + (hasOutput ? '' : ' pending')}>
+          {hasOutput ? (
+            <>
+              <section className="kick-block">
+                <div className="kick-head">
+                  <span>发给操作员</span>
+                  <button onClick={() => void copy(operatorText, '操作员段')}>复制</button>
+                </div>
+                <div className="kick-body"><pre>{operatorText}</pre></div>
+              </section>
+              <section className="kick-block">
+                <div className="kick-head">
+                  <span>发给审核员</span>
+                  <button onClick={() => void copy(reviewerText, '审核员段')}>复制</button>
+                </div>
+                <div className="kick-body"><pre>{reviewerText}</pre></div>
+              </section>
+            </>
+          ) : (
+            <div className="kick-placeholder">填好上面的参数，点「生成开场话」——两段话会并排出现在这里，各自可复制。</div>
+          )}
+        </div>
 
         <div className="kick-foot">
           <span className={'msg inline' + (msg && !msg.ok ? ' bad' : msg ? ' ok' : '')}>{msg?.text || ''}</span>

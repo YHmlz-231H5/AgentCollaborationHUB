@@ -7,6 +7,15 @@ import KickoffPanel from './components/KickoffPanel';
 // SSE 负责实时刷新；这个间隔只是兜底（EventSource 断线或不支持时）
 const FALLBACK_REFRESH_MS = 60000;
 
+// 索引行里的时间是 UTC（…Z），展示时转成本机时区
+function fmtTime(at: string): string {
+  const t = Date.parse(at);
+  if (Number.isNaN(t)) return at;
+  const d = new Date(t);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
 export default function App() {
   const [spaces, setSpaces] = useState<SpaceSummary[]>([]);
   const [revision, setRevision] = useState('');
@@ -170,7 +179,7 @@ export default function App() {
                   <span className="id">{e.id}</span>
                   <span className={'type t-' + e.type}>{e.type}</span>
                   <span className="title">{e.title}</span>
-                  <span className="time">{e.at}</span>
+                  <span className="time" title={e.at}>{fmtTime(e.at)}</span>
                 </div>
               ))}
             </>
