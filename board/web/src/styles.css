@@ -365,18 +365,51 @@ button.mini:hover:not(:disabled) { background: linear-gradient(180deg, #f07575, 
 button.mini:active:not(:disabled) { transform: translateY(1px); }
 button.mini:disabled { opacity: 0.6; }
 /* ---------- 分栏显示按钮 ---------- */
-.col-toggles { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-button.col-toggle {
-  padding: 3px 12px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--dim-2);
-  font-size: var(--fs-xs);
+/* 分栏开关：撑满 header 高度、激活态有实心块 + 强调点 */
+.col-toggles {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #181818;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
-button.col-toggle:hover:not(:disabled) { background: #232323; color: var(--fg); }
-button.col-toggle.on { background: #2a2a2a; color: var(--fg); }
-button.col-toggle + button.col-toggle { border-left: 1px solid var(--line); }
+button.col-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dim);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+button.col-toggle::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3a3a3a;
+  transition: background 0.14s ease, box-shadow 0.14s ease;
+}
+button.col-toggle:hover:not(:disabled) { background: #242424; color: var(--fg); }
+button.col-toggle:hover:not(:disabled)::before { background: #6a6a6a; }
+button.col-toggle.on {
+  background: linear-gradient(180deg, #333333, #2b2b2b);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+button.col-toggle.on::before {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(240, 160, 60, 0.16);
+}
 
 /* ---------- 信件栏标题条 ---------- */
 .letter-col { padding-top: 0; }

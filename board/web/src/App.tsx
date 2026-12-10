@@ -179,16 +179,19 @@ export default function App() {
         <div className="col-toggles" role="group" aria-label="分栏显示">
           <button
             className={'col-toggle' + (layout.leftHidden ? '' : ' on')}
+            aria-pressed={!layout.leftHidden}
             onClick={() => toggleCol('left')}
             title={layout.leftHidden ? '显示空间栏' : '隐藏空间栏'}
           >空间</button>
           <button
             className={'col-toggle' + (layout.midHidden ? '' : ' on')}
+            aria-pressed={!layout.midHidden}
             onClick={() => toggleCol('mid')}
             title={layout.midHidden ? '显示流水栏' : '隐藏流水栏'}
           >流水</button>
           <button
             className={'col-toggle' + (layout.rightHidden ? '' : ' on')}
+            aria-pressed={!layout.rightHidden}
             onClick={() => toggleCol('right')}
             title={layout.rightHidden ? '显示信件栏' : '隐藏信件栏'}
           >信件</button>
