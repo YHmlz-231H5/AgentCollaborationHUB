@@ -480,11 +480,11 @@ button.ghost:hover:not(:disabled) { background: #262626; border-color: var(--lin
 .row.from-reviewer::before {
   background: linear-gradient(
     180deg,
-    #9b6cf0 0 31%,
+    #a56bff 0 31%,
     transparent 31% 34%,
-    #2fb6a3 34% 65%,
+    #21c77a 34% 65%,
     transparent 65% 68%,
-    #e0559b 68% 100%
+    #ffc53d 68% 100%
   );
 }
 .row:hover::before { filter: brightness(1.25); }
