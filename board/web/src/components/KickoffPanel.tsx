@@ -15,13 +15,11 @@ export default function KickoffPanel({ onClose, onCreated, defaultSpace }: { onC
   const [reviewerText, setReviewerText] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
+  const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
+    if (defaultSpace) setSpaceDir(defaultSpace);   // 只预填；脚手架仍默认勾上，撞到已有通道会走 409 降级
     void (async () => {
-      if (defaultSpace) {
-        setSpaceDir(defaultSpace);
-        setCreateScaffold(false);   // 已选中的空间通常已有通道，默认不复制
-      }
       try {
         const d = await kickoffDefaults();
         setTemplateDir(d.templateDir);
@@ -31,7 +29,7 @@ export default function KickoffPanel({ onClose, onCreated, defaultSpace }: { onC
         setMsg({ text: '读默认值失败：' + e.message, ok: false });
       }
     })();
-  }, []);
+  }, [defaultSpace]);
 
   const copy = async (text: string, label: string) => {
     try {
@@ -57,7 +55,6 @@ export default function KickoffPanel({ onClose, onCreated, defaultSpace }: { onC
             scaffoldNote = '已建通道脚手架：' + p.created.slice(0, 4).join('、') + (p.created.length > 4 ? ' 等' : '') + '。';
           }
         } catch (e: any) {
-          // 409 = 该空间已有通道和信件：跳过复制，继续生成话术（评审软跟进 1）
           if (e.status === 409) scaffoldNote = '该空间已有通道，已跳过复制。';
           else throw e;
         }
@@ -66,13 +63,14 @@ export default function KickoffPanel({ onClose, onCreated, defaultSpace }: { onC
       const r = await kickoffRender({ templateDir: templateDir.trim(), spaceDir: spaceDir.trim(), task: task.trim(), codeDir: codeDir.trim() });
       setOperatorText(r.operatorText);
       setReviewerText(r.reviewerText);
+      setCollapsed(true);
 
       if (joinWatch) {
         const cfg = await getSettings();
         if (!cfg.settings.spaces.includes(spaceDir.trim())) {
           await saveSettings(cfg.revision, { spaces: [...cfg.settings.spaces, spaceDir.trim()] });
           onCreated?.(spaceDir.trim());
-          setMsg({ text: [scaffoldNote, '已生成，并写入监听。请确认托盘提醒器在跑；先监听再发 ask，历史信不会弹。'].filter(Boolean).join(' '), ok: true });
+          setMsg({ text: [scaffoldNote, '已生成并写入监听。先监听再发 ask，历史信不会弹。'].filter(Boolean).join(' '), ok: true });
         } else {
           setMsg({ text: [scaffoldNote, '已生成（该空间已在监听里）。'].filter(Boolean).join(' '), ok: true });
         }
@@ -86,59 +84,72 @@ export default function KickoffPanel({ onClose, onCreated, defaultSpace }: { onC
     }
   };
 
-  const box = (text: string, label: string, setLocal: (v: string) => void) => (
-    <div className="kick-block">
-      <div className="kick-head">
-        <span>{label}</span>
-        <button onClick={() => void copy(text, label)} disabled={!text}>复制</button>
-      </div>
-      <textarea readOnly value={text} rows={8} onChange={(e) => setLocal(e.target.value)} />
-    </div>
-  );
+  const hasOutput = !!(operatorText || reviewerText);
+  const wid = hasOutput && collapsed;
 
   return (
     <div className="overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="card">
-        <h2>开一轮协作</h2>
-        <p className="hint">选/建空间 → 写任务 → 生成两段开场话，一键复制贴进两个会话。看板不替你唤醒、也不写 CHANNEL。</p>
-
-        <div className="grid">
-          <label htmlFor="k-tpl">协作模板目录</label>
-          <div className="kick-row">
-            <input id="k-tpl" type="text" value={templateDir} onChange={(e) => setTemplateDir(e.target.value)} />
-            <span className={'tag ' + (templateOk ? 'ok' : 'bad')}>{templateOk ? '已探测' : '未校验'}</span>
-          </div>
-
-          <label htmlFor="k-space">协作空间</label>
-          <input id="k-space" type="text" value={spaceDir} placeholder="绝对路径；已有空间或要新建的目录" onChange={(e) => setSpaceDir(e.target.value)} />
-
-          <label htmlFor="k-task">任务</label>
-          <textarea id="k-task" value={task} rows={3} placeholder="一两句话：这次要做成什么" onChange={(e) => setTask(e.target.value)} />
-
-          <label htmlFor="k-code">代码目录（可选）</label>
-          <input id="k-code" type="text" value={codeDir} placeholder="不填就写在协作空间里" onChange={(e) => setCodeDir(e.target.value)} />
-
-          <label>选项</label>
-          <div className="kick-checks">
-            <label><input type="checkbox" checked={createScaffold} onChange={(e) => setCreateScaffold(e.target.checked)} /> 空间还没有通道时，复制一份脚手架</label>
-            <label><input type="checkbox" checked={joinWatch} onChange={(e) => setJoinWatch(e.target.checked)} /> 生成后加入提醒器监听</label>
-          </div>
+      <div className={'card kick-card' + (wid ? ' wide' : '')}>
+        <div className="kick-top">
+          <h2>开一轮协作</h2>
+          <span className="hint inline">选/建空间 → 写任务 → 生成两段开场话，一键复制贴进两个会话。</span>
         </div>
 
-        <p className="hint">先加入监听再让 Agent 发 ask；中途才加的话，历史信不会弹。</p>
+        {wid ? (
+          <div className="kick-summary">
+            <div className="line"><span className="k">空间</span><span className="v">{spaceDir}</span></div>
+            <div className="line"><span className="k">任务</span><span className="v">{task}</span></div>
+            <button onClick={() => setCollapsed(false)}>修改</button>
+          </div>
+        ) : (
+          <div className="grid">
+            <label htmlFor="k-tpl">协作模板目录</label>
+            <div className="kick-row">
+              <input id="k-tpl" type="text" value={templateDir} onChange={(e) => setTemplateDir(e.target.value)} />
+              <span className={'tag ' + (templateOk ? 'ok' : 'bad')}>{templateOk ? '已探测' : '未校验'}</span>
+            </div>
 
-        {operatorText && (
-          <div className="kick-out">
-            {box(operatorText, '发给操作员', setOperatorText)}
-            {box(reviewerText, '发给审核员', setReviewerText)}
+            <label htmlFor="k-space">协作空间</label>
+            <input id="k-space" type="text" value={spaceDir} placeholder="绝对路径；已有空间或要新建的目录" onChange={(e) => setSpaceDir(e.target.value)} />
+
+            <label htmlFor="k-task">任务</label>
+            <textarea id="k-task" value={task} rows={2} placeholder="一两句话：这次要做成什么" onChange={(e) => setTask(e.target.value)} />
+
+            <label htmlFor="k-code">代码目录（可选）</label>
+            <input id="k-code" type="text" value={codeDir} placeholder="不填就写在协作空间里" onChange={(e) => setCodeDir(e.target.value)} />
+
+            <label>选项</label>
+            <div className="kick-checks">
+              <label><input type="checkbox" checked={createScaffold} onChange={(e) => setCreateScaffold(e.target.checked)} /> 空间还没有通道时，复制一份脚手架</label>
+              <label><input type="checkbox" checked={joinWatch} onChange={(e) => setJoinWatch(e.target.checked)} /> 生成后加入提醒器监听</label>
+            </div>
           </div>
         )}
 
-        {msg && <div className={'msg' + (msg.ok ? ' ok' : ' bad')}>{msg.text}</div>}
+        {hasOutput && (
+          <div className="kick-out">
+            <section className="kick-block">
+              <div className="kick-head">
+                <span>发给操作员</span>
+                <button onClick={() => void copy(operatorText, '操作员段')}>复制</button>
+              </div>
+              <div className="kick-body"><pre>{operatorText}</pre></div>
+            </section>
+            <section className="kick-block">
+              <div className="kick-head">
+                <span>发给审核员</span>
+                <button onClick={() => void copy(reviewerText, '审核员段')}>复制</button>
+              </div>
+              <div className="kick-body"><pre>{reviewerText}</pre></div>
+            </section>
+          </div>
+        )}
 
-        <div className="foot">
+        <div className="kick-foot">
+          <span className={'msg inline' + (msg && !msg.ok ? ' bad' : msg ? ' ok' : '')}>{msg?.text || ''}</span>
+          <span className="hint inline">先加入监听再让 Agent 发 ask；中途才加的历史信不会弹。</span>
           <button onClick={onClose}>关闭</button>
-          <button className="primary" onClick={onGenerate} disabled={busy}>{busy ? '生成中…' : (operatorText ? '重新生成' : '生成开场话')}</button>
+          <button className="primary" onClick={onGenerate} disabled={busy}>{busy ? '生成中…' : (hasOutput ? '重新生成' : '生成开场话')}</button>
         </div>
       </div>
     </div>
