@@ -365,30 +365,32 @@ button.mini:hover:not(:disabled) { background: linear-gradient(180deg, #f07575, 
 button.mini:active:not(:disabled) { transform: translateY(1px); }
 button.mini:disabled { opacity: 0.6; }
 /* ---------- 分栏显示按钮 ---------- */
-/* 分栏开关：撑满 header 高度、激活态有实心块 + 强调点 */
+/* 分栏开关：胶囊分段控件（iOS 风） */
 .col-toggles {
   display: inline-flex;
+  align-items: center;
   gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #181818;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  padding: 4px;
+  border: 1px solid #2b2b2b;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #171717, #131313);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 button.col-toggle {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 30px;
-  padding: 0 16px;
+  height: 28px;
+  padding: 0 18px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 999px;
   background: transparent;
   color: var(--dim);
   font-size: var(--fs-sm);
   font-weight: 500;
-  transition: background 0.14s ease, color 0.14s ease;
+  letter-spacing: 0.2px;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.08s ease;
 }
 button.col-toggle::before {
   content: '';
@@ -398,17 +400,19 @@ button.col-toggle::before {
   background: #3a3a3a;
   transition: background 0.14s ease, box-shadow 0.14s ease;
 }
-button.col-toggle:hover:not(:disabled) { background: #242424; color: var(--fg); }
-button.col-toggle:hover:not(:disabled)::before { background: #6a6a6a; }
+button.col-toggle:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); color: var(--fg); }
+button.col-toggle:hover:not(:disabled)::before { background: #6f6f6f; }
+button.col-toggle:active:not(:disabled) { transform: scale(0.97); }
 button.col-toggle.on {
-  background: linear-gradient(180deg, #333333, #2b2b2b);
+  background: linear-gradient(180deg, #3d3d3d, #303030);
   color: #fff;
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
+button.col-toggle.on:hover:not(:disabled) { background: linear-gradient(180deg, #464646, #373737); }
 button.col-toggle.on::before {
   background: var(--accent);
-  box-shadow: 0 0 0 3px rgba(240, 160, 60, 0.16);
+  box-shadow: 0 0 0 3px rgba(240, 160, 60, 0.18), 0 0 6px rgba(240, 160, 60, 0.5);
 }
 
 /* ---------- 信件栏标题条 ---------- */
