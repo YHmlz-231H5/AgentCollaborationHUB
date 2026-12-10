@@ -52,6 +52,7 @@ function Assert([string]$n,[bool]$ok,[string]$d=''){
 $root=Join-Path $env:TEMP ('remindme-real-' + [guid]::NewGuid().ToString('N').Substring(0,6))
 $space=Join-Path $root 'space'
 $chan=Join-Path $space 'agents connection'
+# 想用真实协作空间做夹具时，设环境变量 REMINDME_REAL_CHAN=<某空间>\agents connection
 $real=""
 New-Item -ItemType Directory -Path $space -Force | Out-Null
 if (Test-Path -LiteralPath $real) {
