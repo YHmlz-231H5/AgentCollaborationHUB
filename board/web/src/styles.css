@@ -484,7 +484,7 @@ button.ghost:hover:not(:disabled) { background: #262626; border-color: var(--lin
     transparent 31% 34%,
     #21c77a 34% 65%,
     transparent 65% 68%,
-    #ffc53d 68% 100%
+    #ff4d4f 68% 100%
   );
 }
 .row:hover::before { filter: brightness(1.25); }
