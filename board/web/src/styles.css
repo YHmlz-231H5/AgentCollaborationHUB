@@ -272,3 +272,95 @@ aside::-webkit-scrollbar-track,
   .kick-out { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
   .kick-params { grid-template-columns: 88px minmax(0, 1fr); }
 }
+/* ---------- 可拖动三栏 ---------- */
+main { grid-template-columns: 264px 6px minmax(0, 520px) 6px minmax(0, 1fr); }
+
+.splitter {
+  cursor: col-resize;
+  background: transparent;
+  position: relative;
+  user-select: none;
+  touch-action: none;
+}
+.splitter::after {
+  content: '';
+  position: absolute;
+  inset: 0 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background 0.12s ease;
+}
+.splitter:hover::after { background: var(--line-hi); }
+.splitter.on::after { background: var(--accent); }
+
+aside.hidden, .col.hidden { padding: 0; overflow: hidden; border: 0; }
+
+/* ---------- 信件 Markdown ---------- */
+.md { font-size: var(--fs); line-height: 1.75; color: var(--fg); }
+.md > :first-child { margin-top: 0; }
+.md h1, .md h2, .md h3, .md h4 { margin: 22px 0 8px; line-height: 1.35; font-weight: 600; }
+.md h1 { font-size: 20px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.md h2 { font-size: 16px; }
+.md h3 { font-size: 14px; color: var(--dim); }
+.md p { margin: 8px 0; }
+.md ul, .md ol { margin: 8px 0; padding-left: 22px; }
+.md li { margin: 3px 0; }
+.md a { color: var(--accent); text-decoration: none; }
+.md a:hover { text-decoration: underline; }
+.md blockquote {
+  margin: 10px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--panel);
+  border-radius: 0 6px 6px 0;
+  color: var(--dim);
+}
+.md blockquote > :first-child { margin-top: 0; }
+.md blockquote > :last-child { margin-bottom: 0; }
+.md code {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #222;
+  color: #e6c07b;
+}
+.md pre {
+  margin: 10px 0;
+  padding: 10px 12px;
+  background: #0f0f0f;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: auto;
+}
+.md pre code { background: transparent; padding: 0; color: #cfcfcf; }
+.md pre::-webkit-scrollbar { width: 6px; height: 6px; }
+.md pre::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+.md table { border-collapse: collapse; margin: 10px 0; font-size: 13px; display: block; overflow: auto; max-width: 100%; }
+.md th, .md td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+.md th { background: var(--panel-hi); font-weight: 600; }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
+.md img { max-width: 100%; }
+
+/* ---------- 提醒器未运行时的启动按钮 ---------- */
+.live.off { padding-right: 3px; }
+.live.off i { animation: live-pulse 2s ease-in-out infinite; }
+@keyframes live-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(224, 90, 90, 0.45); }
+  50% { box-shadow: 0 0 0 4px rgba(224, 90, 90, 0); }
+}
+button.mini {
+  margin-left: 8px;
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #e86666, #d24d4d);
+  color: #fff;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+button.mini:hover:not(:disabled) { background: linear-gradient(180deg, #f07575, #db5a5a); }
+button.mini:active:not(:disabled) { transform: translateY(1px); }
+button.mini:disabled { opacity: 0.6; }

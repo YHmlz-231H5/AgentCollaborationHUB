@@ -1,11 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSpace, listSpaces, remindmeHealth, startRemindme } from './api';
 import type { Letter, SpaceDetail, SpaceSummary } from './types';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import SettingsPanel from './components/SettingsPanel';
 import KickoffPanel from './components/KickoffPanel';
 
 // SSE 负责实时刷新；这个间隔只是兜底（EventSource 断线或不支持时）
 const FALLBACK_REFRESH_MS = 60000;
+
+// 三栏宽度：可拖、可收起，记在 localStorage
+type Layout = { left: number; mid: number; leftHidden: boolean; midHidden: boolean };
+const DEFAULT_LAYOUT: Layout = { left: 264, mid: 520, leftHidden: false, midHidden: false };
+const LAYOUT_KEY = 'hub.layout.v1';
+
+function loadLayout(): Layout {
+  try {
+    const raw = localStorage.getItem(LAYOUT_KEY);
+    if (!raw) return DEFAULT_LAYOUT;
+    const v = JSON.parse(raw);
+    return {
+      left: Math.max(160, Number(v.left) || DEFAULT_LAYOUT.left),
+      mid: Math.max(200, Number(v.mid) || DEFAULT_LAYOUT.mid),
+      leftHidden: !!v.leftHidden,
+      midHidden: !!v.midHidden,
+    };
+  } catch { return DEFAULT_LAYOUT; }
+}
 
 // 索引行里的时间是 UTC（…Z），展示时转成本机时区
 function fmtTime(at: string): string {
@@ -29,6 +50,8 @@ export default function App() {
   const [rmRunning, setRmRunning] = useState<boolean | null>(null);
   const [rmBusy, setRmBusy] = useState(false);
   const activeRef = useRef<string | null>(null);
+  const [layout, setLayout] = useState<Layout>(loadLayout);
+  const [dragging, setDragging] = useState<'left' | 'mid' | null>(null);
 
   const loadSpaces = useCallback(async () => {
     try {
@@ -102,6 +125,37 @@ export default function App() {
     return () => clearInterval(t);
   }, [activePath, loadDetail]);
 
+  useEffect(() => {
+    try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch { /* 隐私模式忽略 */ }
+  }, [layout]);
+
+  // 拖动分隔条：左右各一条，双击收起/展开
+  const beginDrag = (e: React.PointerEvent, col: 'left' | 'mid') => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = col === 'left' ? layout.left : layout.mid;
+    setDragging(col);
+    const move = (ev: PointerEvent) => {
+      const w = Math.max(160, Math.min(window.innerWidth - 360, startW + (ev.clientX - startX)));
+      setLayout((l) => (col === 'left' ? { ...l, left: w, leftHidden: false } : { ...l, mid: w, midHidden: false }));
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      setDragging(null);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+
+  const toggleCol = (col: 'left' | 'mid') => {
+    setLayout((l) => (col === 'left' ? { ...l, leftHidden: !l.leftHidden } : { ...l, midHidden: !l.midHidden }));
+  };
+
+  const gridCols =
+    (layout.leftHidden ? 0 : layout.left) + 'px 6px ' +
+    (layout.midHidden ? 0 : layout.mid) + 'px 6px minmax(0, 1fr)';
+
   const entries = detail ? detail.entries.slice().reverse() : [];
 
   return (
@@ -128,8 +182,8 @@ export default function App() {
         <button onClick={() => setCfgOpen(true)}>提醒器设置</button>
       </header>
 
-      <main>
-        <aside>
+      <main style={{ gridTemplateColumns: gridCols }}>
+        <aside className={layout.leftHidden ? 'hidden' : ''}>
           {spaces.length === 0 && (
             <div className="empty">
               <div>还没有空间。</div>
@@ -155,7 +209,16 @@ export default function App() {
           ))}
         </aside>
 
-        <section className="col">
+        <div
+          className={'splitter' + (dragging === 'left' ? ' on' : '')}
+          role="separator"
+          aria-orientation="vertical"
+          title="拖动调整宽度 · 双击收起/展开"
+          onPointerDown={(e) => beginDrag(e, 'left')}
+          onDoubleClick={() => toggleCol('left')}
+        />
+
+        <section className={'col' + (layout.midHidden ? ' hidden' : '')}>
           {detail ? (
             <>
               <h2>
@@ -188,8 +251,23 @@ export default function App() {
           )}
         </section>
 
-        <section className="col">
-          {letter ? <pre>{letter.body || '（空）'}</pre> : <div className="empty">选一封信</div>}
+        <div
+          className={'splitter' + (dragging === 'mid' ? ' on' : '')}
+          role="separator"
+          aria-orientation="vertical"
+          title="拖动调整宽度 · 双击收起/展开"
+          onPointerDown={(e) => beginDrag(e, 'mid')}
+          onDoubleClick={() => toggleCol('mid')}
+        />
+
+        <section className="col letter-col">
+          {letter ? (
+            <article className="md">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{letter.body || '（空）'}</ReactMarkdown>
+            </article>
+          ) : (
+            <div className="empty">选一封信</div>
+          )}
         </section>
       </main>
 

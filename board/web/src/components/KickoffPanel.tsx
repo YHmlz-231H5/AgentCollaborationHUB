@@ -85,7 +85,7 @@ export default function KickoffPanel({ onClose, onCreated, defaultSpace }: { onC
   const hasOutput = !!(operatorText || reviewerText);
 
   return (
-    <div className="overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="overlay">
       <div className="card kick-card">
         <div className="kick-top">
           <h2>开一轮协作</h2>
