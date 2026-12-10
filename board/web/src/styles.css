@@ -364,3 +364,45 @@ button.mini {
 button.mini:hover:not(:disabled) { background: linear-gradient(180deg, #f07575, #db5a5a); }
 button.mini:active:not(:disabled) { transform: translateY(1px); }
 button.mini:disabled { opacity: 0.6; }
+/* ---------- 分栏显示按钮 ---------- */
+.col-toggles { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+button.col-toggle {
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--dim-2);
+  font-size: var(--fs-xs);
+}
+button.col-toggle:hover:not(:disabled) { background: #232323; color: var(--fg); }
+button.col-toggle.on { background: #2a2a2a; color: var(--fg); }
+button.col-toggle + button.col-toggle { border-left: 1px solid var(--line); }
+
+/* ---------- 信件栏标题条 ---------- */
+.letter-col { padding-top: 0; }
+.letter-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  margin-bottom: 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.letter-head .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+button.ghost {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dim);
+  font-size: 16px;
+  line-height: 1;
+}
+button.ghost:hover:not(:disabled) { background: #262626; border-color: var(--line-hi); color: var(--fg); }

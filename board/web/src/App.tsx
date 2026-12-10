@@ -10,8 +10,8 @@ import KickoffPanel from './components/KickoffPanel';
 const FALLBACK_REFRESH_MS = 60000;
 
 // 三栏宽度：可拖、可收起，记在 localStorage
-type Layout = { left: number; mid: number; leftHidden: boolean; midHidden: boolean };
-const DEFAULT_LAYOUT: Layout = { left: 264, mid: 520, leftHidden: false, midHidden: false };
+type Layout = { left: number; mid: number; leftHidden: boolean; midHidden: boolean; rightHidden: boolean };
+const DEFAULT_LAYOUT: Layout = { left: 264, mid: 520, leftHidden: false, midHidden: false, rightHidden: false };
 const LAYOUT_KEY = 'hub.layout.v1';
 
 function loadLayout(): Layout {
@@ -24,6 +24,7 @@ function loadLayout(): Layout {
       mid: Math.max(200, Number(v.mid) || DEFAULT_LAYOUT.mid),
       leftHidden: !!v.leftHidden,
       midHidden: !!v.midHidden,
+      rightHidden: !!v.rightHidden,
     };
   } catch { return DEFAULT_LAYOUT; }
 }
@@ -148,13 +149,20 @@ export default function App() {
     window.addEventListener('pointerup', up);
   };
 
-  const toggleCol = (col: 'left' | 'mid') => {
-    setLayout((l) => (col === 'left' ? { ...l, leftHidden: !l.leftHidden } : { ...l, midHidden: !l.midHidden }));
+  const toggleCol = (col: 'left' | 'mid' | 'right') => {
+    setLayout((l) => {
+      if (col === 'left') return { ...l, leftHidden: !l.leftHidden };
+      if (col === 'mid') return { ...l, midHidden: !l.midHidden };
+      return { ...l, rightHidden: !l.rightHidden };
+    });
   };
 
+  // 右栏收起时，中间栏吃掉剩余宽度
+  const midCol = layout.rightHidden ? 'minmax(0, 1fr)' : (layout.midHidden ? '0' : layout.mid + 'px');
+  const rightCol = layout.rightHidden ? '0' : 'minmax(0, 1fr)';
+
   const gridCols =
-    (layout.leftHidden ? 0 : layout.left) + 'px 6px ' +
-    (layout.midHidden ? 0 : layout.mid) + 'px 6px minmax(0, 1fr)';
+    (layout.leftHidden ? 0 : layout.left) + 'px 6px ' + midCol + ' 6px ' + rightCol;
 
   const entries = detail ? detail.entries.slice().reverse() : [];
 
@@ -178,6 +186,23 @@ export default function App() {
             <button className="mini" onClick={onStartRemindme} disabled={rmBusy}>{rmBusy ? '启动中…' : '启动'}</button>
           </span>
         )}
+        <div className="col-toggles" role="group" aria-label="分栏显示">
+          <button
+            className={'col-toggle' + (layout.leftHidden ? '' : ' on')}
+            onClick={() => toggleCol('left')}
+            title={layout.leftHidden ? '显示空间栏' : '隐藏空间栏'}
+          >空间</button>
+          <button
+            className={'col-toggle' + (layout.midHidden ? '' : ' on')}
+            onClick={() => toggleCol('mid')}
+            title={layout.midHidden ? '显示流水栏' : '隐藏流水栏'}
+          >流水</button>
+          <button
+            className={'col-toggle' + (layout.rightHidden ? '' : ' on')}
+            onClick={() => toggleCol('right')}
+            title={layout.rightHidden ? '显示信件栏' : '隐藏信件栏'}
+          >信件</button>
+        </div>
         <button className="primary" onClick={() => setKickOpen(true)}>开一轮协作</button>
         <button onClick={() => setCfgOpen(true)}>提醒器设置</button>
       </header>
@@ -236,8 +261,8 @@ export default function App() {
                   className={'row' + (letter?.file === e.file ? ' on' : '')}
                   role="button"
                   tabIndex={0}
-                  onClick={() => setLetter(e)}
-                  onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setLetter(e); } }}
+                  onClick={() => { setLetter(e); setLayout((l) => (l.rightHidden ? { ...l, rightHidden: false } : l)); }}
+                  onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setLetter(e); setLayout((l) => (l.rightHidden ? { ...l, rightHidden: false } : l)); } }}
                 >
                   <span className="id">{e.id}</span>
                   <span className={'type t-' + e.type}>{e.type}</span>
@@ -260,11 +285,19 @@ export default function App() {
           onDoubleClick={() => toggleCol('mid')}
         />
 
-        <section className="col letter-col">
+        <section className={'col letter-col' + (layout.rightHidden ? ' hidden' : '')}>
           {letter ? (
-            <article className="md">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{letter.body || '（空）'}</ReactMarkdown>
-            </article>
+            <>
+              <div className="letter-head">
+                <span className="id">{letter.id}</span>
+                <span className={'type t-' + letter.type}>{letter.type}</span>
+                <span className="title">{letter.title}</span>
+                <button className="ghost" onClick={() => setLetter(null)} title="关闭这封信（回到未选状态）">×</button>
+              </div>
+              <article className="md">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{letter.body || '（空）'}</ReactMarkdown>
+              </article>
+            </>
           ) : (
             <div className="empty">选一封信</div>
           )}
