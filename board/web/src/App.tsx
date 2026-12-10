@@ -169,23 +169,13 @@ export default function App() {
   return (
     <div className="app">
       <header>
-        <h1>协作看板</h1>
-        <span className="meta">
-          {connError ? connError : '空间 ' + spaces.length + ' 个 · 只读 · revision ' + revision}
-        </span>
-        <span className={'live' + (live ? ' on' : '')} title={live ? 'SSE 实时刷新中' : 'SSE 未连上，退回 60 秒轮询'}>
-          <i />{live ? '实时' : '轮询'}
-        </span>
-        {rmRunning === null ? (
-          <span className="live" title="查不到提醒器状态"><i />提醒器 ?</span>
-        ) : rmRunning ? (
-          <span className="live on" title="提醒器在跑（心跳正常）"><i />提醒器运行中</span>
-        ) : (
-          <span className="live off" title="提醒器没在跑：ask/blocked 不会全屏">
-            <i />提醒器未运行
-            <button className="mini" onClick={onStartRemindme} disabled={rmBusy}>{rmBusy ? '启动中…' : '启动'}</button>
+        <div className="hdr-left">
+          <h1>协作看板</h1>
+          <span className="meta">
+            {connError ? connError : '空间 ' + spaces.length + ' 个 · 只读 · revision ' + revision}
           </span>
-        )}
+        </div>
+        <div className="hdr-center">
         <div className="col-toggles" role="group" aria-label="分栏显示">
           <button
             className={'col-toggle' + (layout.leftHidden ? '' : ' on')}
@@ -203,8 +193,24 @@ export default function App() {
             title={layout.rightHidden ? '显示信件栏' : '隐藏信件栏'}
           >信件</button>
         </div>
+        </div>
+        <div className="hdr-right">
+        <span className={'live' + (live ? ' on' : '')} title={live ? 'SSE 实时刷新中' : 'SSE 未连上，退回 60 秒轮询'}>
+          <i />{live ? '实时' : '轮询'}
+        </span>
+        {rmRunning === null ? (
+          <span className="live" title="查不到提醒器状态"><i />提醒器 ?</span>
+        ) : rmRunning ? (
+          <span className="live on" title="提醒器在跑（心跳正常）"><i />提醒器运行中</span>
+        ) : (
+          <span className="live off" title="提醒器没在跑：ask/blocked 不会全屏">
+            <i />提醒器未运行
+            <button className="mini" onClick={onStartRemindme} disabled={rmBusy}>{rmBusy ? '启动中…' : '启动'}</button>
+          </span>
+        )}
         <button className="primary" onClick={() => setKickOpen(true)}>开一轮协作</button>
         <button onClick={() => setCfgOpen(true)}>提醒器设置</button>
+        </div>
       </header>
 
       <main style={{ gridTemplateColumns: gridCols }}>
@@ -285,7 +291,7 @@ export default function App() {
           onDoubleClick={() => toggleCol('mid')}
         />
 
-        <section className={'col letter-col' + (layout.rightHidden ? ' hidden' : '')}>
+        <section className={'col letter-col' + (layout.rightHidden ? ' hidden' : '') + (letter ? ' has-letter' : '')}>
           {letter ? (
             <>
               <div className="letter-head">

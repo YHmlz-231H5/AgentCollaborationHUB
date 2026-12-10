@@ -406,3 +406,20 @@ button.ghost {
   line-height: 1;
 }
 button.ghost:hover:not(:disabled) { background: #262626; border-color: var(--line-hi); color: var(--fg); }
+/* ---------- header 三段式：左右对称，分栏开关居中 ---------- */
+.hdr-left { flex: 1 1 0; display: flex; align-items: baseline; gap: 16px; min-width: 0; }
+.hdr-left .meta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hdr-center { flex: none; display: flex; align-items: center; justify-content: center; }
+.hdr-right { flex: 1 1 0; display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 0; }
+
+/* ---------- 栏目空态：占满并垂直居中；左栏保留虚线框 ---------- */
+.col > .empty { min-height: 100%; border: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+
+/* 只有真的有信时才贴边（让 sticky 标题条贴顶），否则保留顶部内边距 */
+.letter-col { padding-top: var(--s3); }
+.letter-col.has-letter { padding-top: 0; }
+/* 分栏开关真正居中：左右两侧宽度不等，用绝对定位而不是 flex 平摊 */
+.hdr-center { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); flex: none; }
+@media (max-width: 1100px) {
+  .hdr-center { position: static; transform: none; margin: 0 8px; }
+}
