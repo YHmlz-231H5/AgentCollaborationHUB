@@ -140,7 +140,23 @@ public static class RemindSignal {
 }
 
 function New-TrayIcon {
-  param([System.Drawing.Color]$Color)
+  param([System.Drawing.Color]$Color, [string]$File = '')
+
+  # 优先用 assets 里的多尺寸 ICO（隶书「审」红印章）；读不到再回退到程序化绘制
+  if ($File) {
+    $icoPath = Join-Path $script:Root ('assets\' + $File)
+    if (Test-Path -LiteralPath $icoPath) {
+      try {
+        $sz = 16
+        try { $sz = [int][System.Windows.Forms.SystemInformation]::SmallIconSize.Width } catch { }
+        $icon = [System.Drawing.Icon]::new($icoPath, $sz, $sz)
+        Write-RemindLog ('托盘图标：' + $File + ' ' + $icon.Width + 'x' + $icon.Height)
+        return $icon
+      } catch {
+        try { return [System.Drawing.Icon]::new($icoPath) } catch { }
+      }
+    }
+  }
   # 托盘图标由资源管理器绘制：位图必须等于系统要的尺寸（200% 缩放时是 32x32）。
   # 固定给 16x16 会被放大插值，这就是图标糊的原因。
   $size = 16
@@ -987,8 +1003,8 @@ $script:CtlStamp = [datetime]::MinValue
 $script:SoundTimer = $null
 $script:WatchFailed = $false
 $script:ScanFailed = $false
-$script:IconNormal = New-TrayIcon ([System.Drawing.Color]::FromArgb(240, 160, 60))
-$script:IconFailed = New-TrayIcon ([System.Drawing.Color]::FromArgb(140, 140, 140))
+$script:IconNormal = New-TrayIcon -Color ([System.Drawing.Color]::FromArgb(240, 160, 60)) -File 'tray.ico'
+$script:IconFailed = New-TrayIcon -Color ([System.Drawing.Color]::FromArgb(140, 140, 140)) -File 'tray-error.ico'
 $script:LastScan = Get-Date
 Initialize-NewSpaces
 Start-Watchers
