@@ -461,20 +461,30 @@ button.ghost:hover:not(:disabled) { background: #262626; border-color: var(--lin
   .hdr-center { position: static; transform: none; margin: 0 8px; }
 }
 /* ---------- 流水行：发信人色条 + 方向标 ---------- */
-.row { position: relative; padding-left: 16px; }
+.row { position: relative; padding-left: 18px; }
 .row::before {
   content: '';
   position: absolute;
   left: 2px;
-  top: 7px;
-  bottom: 7px;
-  width: 3px;
+  top: 6px;
+  bottom: 6px;
+  width: 4px;
   border-radius: 2px;
   background: transparent;
   transition: background 0.15s ease;
 }
 .row.from-operator::before { background: var(--accent); }
-.row.from-reviewer::before { background: var(--info); }
+/* 审核员：三段色竖条（浅蓝 / 蓝 / 深蓝，段间留 1px 空隙）—— 不靠色相也能和操作员的实心橙区分 */
+.row.from-reviewer::before {
+  background: linear-gradient(
+    180deg,
+    #a8d5f2 0 31%,
+    transparent 31% 34%,
+    #5b9bd5 34% 65%,
+    transparent 65% 68%,
+    #1f5080 68% 100%
+  );
+}
 .row:hover::before { filter: brightness(1.25); }
 
 .dir {
