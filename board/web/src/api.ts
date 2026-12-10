@@ -31,6 +31,18 @@ export function getSpace(path: string) {
   return jsonFetch<{ space: SpaceDetail }>('/api/space?p=' + encodeURIComponent(path));
 }
 
+export function remindmeHealth() {
+  return jsonFetch<{ running: boolean; ageSec: number | null }>('/api/remindme/health');
+}
+
+export async function startRemindme() {
+  return jsonFetch<{ ok: boolean; already?: boolean; error?: string; ageSec?: number | null }>('/api/remindme/start', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-hub-token': await getToken() },
+    body: '{}',
+  });
+}
+
 export function kickoffDefaults() {
   return jsonFetch<{ templateDir: string; templateDirValid: boolean; remindmeDir: string }>('/api/kickoff/defaults');
 }

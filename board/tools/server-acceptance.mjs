@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // P1 后端验收：token、revision/409、非法值拒绝、原子写+备份、回滚、ctl 预览、通道只读。
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync, mkdtempSync, cpSync, rmSync, statSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, cpSync, rmSync, statSync, readdirSync, utimesSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -36,6 +36,7 @@ cpSync(join(root, 'collab-template'), space, { recursive: true });
 rmSync(join(remind, 'state.json'), { force: true });
 rmSync(join(remind, 'ctl.json'), { force: true });
 rmSync(join(remind, 'ctl-result.json'), { force: true });
+rmSync(join(remind, 'alive'), { force: true });   // 心跳文件不能带进来，否则健康检查恒为真
 
 const settingsPath = join(remind, 'settings.json');
 const initial = JSON.parse(readFileSync(settingsPath, 'utf8'));
@@ -234,6 +235,28 @@ try {
   const guard1 = await fetch(base + '/api/kickoff/prepare', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-token': token }, body: JSON.stringify({ spaceDir: templateDir, createScaffold: true }) });
   const guard2 = await fetch(base + '/api/kickoff/render', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-token': token }, body: JSON.stringify({ templateDir: templateDir, spaceDir: 'relative/path', task: 'x' }) });
   check('K5 路径守卫：模板目录 / 相对路径都被拒', guard1.status === 400 && guard2.status === 400, String(guard1.status) + '/' + String(guard2.status));
+
+  // ---- 提醒器健康 / 一键启动 ----
+  const alive = join(remind, 'alive');
+  const h0 = await (await fetch(base + '/api/remindme/health')).json();
+  check('D1 没有心跳文件 -> 未运行', h0.running === false, JSON.stringify(h0));
+
+  writeFileSync(alive, new Date().toISOString(), 'utf8');
+  const h1 = await (await fetch(base + '/api/remindme/health')).json();
+  check('D2 心跳新鲜 -> 运行中', h1.running === true && h1.ageSec <= 2, JSON.stringify(h1));
+
+  const old = new Date(Date.now() - 60000);
+  utimesSync(alive, old, old);
+  const h2 = await (await fetch(base + '/api/remindme/health')).json();
+  check('D3 心跳过期（60 秒前）-> 未运行', h2.running === false && h2.ageSec >= 55, JSON.stringify(h2));
+
+  writeFileSync(alive, new Date().toISOString(), 'utf8');
+  const s1 = await fetch(base + '/api/remindme/start', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-token': token }, body: '{}' });
+  const s1j = await s1.json();
+  check('D4 已在跑时不重复启动', s1.status === 200 && s1j.already === true, JSON.stringify(s1j).slice(0, 120));
+
+  const s2 = await fetch(base + '/api/remindme/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  check('D5 启动接口要 token', s2.status === 403, String(s2.status));
 } catch (e) {
   fail++; console.log('[FAIL] 异常 :: ' + e.message);
 } finally {

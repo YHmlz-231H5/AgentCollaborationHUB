@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getSpace, listSpaces } from './api';
+import { getSpace, listSpaces, remindmeHealth, startRemindme } from './api';
 import type { Letter, SpaceDetail, SpaceSummary } from './types';
 import SettingsPanel from './components/SettingsPanel';
 import KickoffPanel from './components/KickoffPanel';
@@ -17,6 +17,8 @@ export default function App() {
   const [kickOpen, setKickOpen] = useState(false);
   const [connError, setConnError] = useState('');
   const [live, setLive] = useState(false);
+  const [rmRunning, setRmRunning] = useState<boolean | null>(null);
+  const [rmBusy, setRmBusy] = useState(false);
   const activeRef = useRef<string | null>(null);
 
   const loadSpaces = useCallback(async () => {
@@ -41,11 +43,26 @@ export default function App() {
     }
   }, []);
 
+  const refreshRemindme = useCallback(async () => {
+    try { setRmRunning((await remindmeHealth()).running); } catch { setRmRunning(null); }
+  }, []);
+
   useEffect(() => {
     void loadSpaces();
+    void refreshRemindme();
     const t = setInterval(() => void loadSpaces(), FALLBACK_REFRESH_MS);
-    return () => clearInterval(t);
-  }, [loadSpaces]);
+    const r = setInterval(() => void refreshRemindme(), 10000);
+    return () => { clearInterval(t); clearInterval(r); };
+  }, [loadSpaces, refreshRemindme]);
+
+  const onStartRemindme = async () => {
+    setRmBusy(true);
+    try {
+      await startRemindme();
+    } catch { /* 失败下面统一刷新状态 */ }
+    await refreshRemindme();
+    setRmBusy(false);
+  };
 
   // SSE：CHANNEL.log / settings / state 一变就刷（合并 150ms，避免抖动）
   useEffect(() => {
@@ -88,6 +105,16 @@ export default function App() {
         <span className={'live' + (live ? ' on' : '')} title={live ? 'SSE 实时刷新中' : 'SSE 未连上，退回 60 秒轮询'}>
           <i />{live ? '实时' : '轮询'}
         </span>
+        {rmRunning === null ? (
+          <span className="live" title="查不到提醒器状态"><i />提醒器 ?</span>
+        ) : rmRunning ? (
+          <span className="live on" title="提醒器在跑（心跳正常）"><i />提醒器运行中</span>
+        ) : (
+          <span className="live off" title="提醒器没在跑：ask/blocked 不会全屏">
+            <i />提醒器未运行
+            <button className="mini" onClick={onStartRemindme} disabled={rmBusy}>{rmBusy ? '启动中…' : '启动'}</button>
+          </span>
+        )}
         <button className="primary" onClick={() => setKickOpen(true)}>开一轮协作</button>
         <button onClick={() => setCfgOpen(true)}>提醒器设置</button>
       </header>

@@ -49,6 +49,17 @@ pwsh -NoProfile -File tools/acceptance.ps1   # 11 条
 守卫：空间不能是模板目录/其子目录、不能是 `remindme/`、不能在 `board/` 里、不能是盘根、必须是绝对路径。
 
 基线语义（不弹历史）：先加入监听再让 Agent 发 `ask`；中途才加的空间，历史信不会弹——UI 上有一句话写清。
+## 提醒器状态与一键启动
+
+看板与提醒器是两个进程：看板负责看与配置，提醒器负责全屏打断。
+
+- 提醒器每 5 秒写一次 `remindme/alive`（心跳），看板据此判断在不在跑（15 秒阈值）；
+- 顶栏显示「提醒器运行中 / 未运行」，未运行时带一个 **启动** 按钮；
+- 启动 = 服务端 spawn `pwsh -NoProfile -STA -WindowStyle Hidden -File remindme/remindme.ps1`，随后等 12 秒心跳；
+- 已在跑（心跳新鲜）时不会重复启动，直接返回 `already:true`；
+- 启动接口要 token，命令写死、不接受任何用户输入（只传固定脚本路径）。
+
+> Windows 上 Node 的 `detached: true` 会让 pwsh 子进程起不来（实测四种组合只有不分离可用），所以这里不分离、只 `unref()`。
 ## 接口（全部只绑 127.0.0.1）
 
 | 方法 | 路径 | 说明 |
@@ -68,6 +79,8 @@ pwsh -NoProfile -File tools/acceptance.ps1   # 11 条
 | POST | `/api/kickoff/render` | 生成两段开场话（填实模板目录/空间/任务/代码目录） |
 | POST | `/api/remindme/preview` | 递增 seq 写 ctl.json，等提醒器回执（8s 超时） |
 | GET | `/api/remindme/state` | 只给汇总（已提醒/基线计数 + 最近 10 条） |
+| GET | `/api/remindme/health` | 提醒器心跳（`remindme/alive` 15 秒内算在跑） |
+| POST | `/api/remindme/start` | 一键启动提醒器（已在跑则返回 `already:true`；要 token） |
 
 写接口三件防护：仅 127.0.0.1、Host/Origin 校验、`x-hub-token`。没有任意路径读文件的端点。
 

@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync, existsSync, statSync, copyFileSync, rename
 import { join, resolve, dirname, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { buildSpace } from '../tools/snapshot.mjs';
 
 const args = process.argv.slice(2);
@@ -97,6 +98,26 @@ function recentOf(v, n) {
   return [];
 }
 
+// ---------------- 提醒器健康 / 一键启动 ----------------
+// 心跳：alive 文件 5 秒一写，超过 15 秒算没在跑
+function remindmeHealth() {
+  const p = join(REMINDME, 'alive');
+  if (!existsSync(p)) return { running: false, ageSec: null, alivePath: p };
+  const age = Math.round((Date.now() - statSync(p).mtimeMs) / 1000);
+  return { running: age <= 15, ageSec: age, alivePath: p };
+}
+
+function waitRemindmeHealthy(deadlineMs) {
+  const end = Date.now() + deadlineMs;
+  return new Promise(function (resolve) {
+    const tick = function () {
+      if (remindmeHealth().running) return resolve(true);
+      if (Date.now() > end) return resolve(false);
+      setTimeout(tick, 250);
+    };
+    tick();
+  });
+}
 // ---------------- 开协作向导 ----------------
 const TEMPLATES = join(BOARD, 'templates');
 
@@ -351,6 +372,11 @@ async function handle(req, res) {
     req.on('error', function () { sseClients.delete(res); });
     return;
   }
+  // ---------------- 提醒器健康 / 一键启动 ----------------
+  if (req.method === 'GET' && p === '/api/remindme/health') {
+    return json(res, 200, remindmeHealth());
+  }
+
   // ---------------- 开协作向导 ----------------
   if (req.method === 'GET' && p === '/api/kickoff/defaults') {
     const tpl = detectTemplateDir();
@@ -413,6 +439,27 @@ async function handle(req, res) {
 
   if (req.method !== 'POST' && req.method !== 'PUT') return json(res, 405, { error: '不支持的方法' });
   if (String(req.headers['x-hub-token'] || '') !== TOKEN) return json(res, 403, { error: 'token 不对' });
+
+  // 一键启动提醒器：放在 token 闸门之后，必须是带 token 的 POST
+  if (req.method === 'POST' && p === '/api/remindme/start') {
+    const h = remindmeHealth();
+    if (h.running) return json(res, 200, Object.assign({ ok: true, already: true }, h));
+    const script = join(REMINDME, 'remindme.ps1');
+    if (!existsSync(script)) return json(res, 500, { ok: false, error: '找不到 remindme.ps1：' + script });
+    try {
+      // 注意：Windows 上 detached:true 会让 pwsh 起不来（实测四种组合，只有不分离可用）
+      const child = spawn('pwsh.exe', ['-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-File', script], {
+        stdio: 'ignore', windowsHide: true, cwd: REMINDME,
+      });
+      child.unref();
+    } catch (e) {
+      return json(res, 500, { ok: false, error: '启动失败：' + e.message });
+    }
+    const ok = await waitRemindmeHealthy(12000);
+    if (!ok) return json(res, 500, { ok: false, already: false, error: '已尝试启动，但 12 秒内没有心跳；可能已有实例占着单实例锁，或 pwsh 不在 PATH' });
+    return json(res, 200, Object.assign({ ok: true, already: false }, remindmeHealth()));
+  }
+
 
   const body = await readBody(req);
 

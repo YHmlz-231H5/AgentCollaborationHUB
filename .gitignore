@@ -5,6 +5,7 @@ remindme/remindme.log.1
 remindme/ctl.json
 remindme/ctl-result.json
 remindme/settings.json.bak
+remindme/alive
 board/out/
 board/web/dist/
 node_modules/

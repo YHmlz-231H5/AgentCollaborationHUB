@@ -71,6 +71,7 @@ if ($SelfTest) {
 
 $script:SettingsPath = Join-Path $script:Root 'settings.json'
 $script:StatePath    = Join-Path $script:Root 'state.json'
+$script:AlivePath    = Join-Path $script:Root 'alive'            # 心跳：看板据此判断提醒器是否在跑
 $script:CtlPath      = Join-Path $script:Root 'ctl.json'          # 看板 -> 提醒器的一次性命令
 $script:CtlResultPath = Join-Path $script:Root 'ctl-result.json'  # 回执；同时记 lastSeq
 $script:Settings     = Read-RemindSettings $script:SettingsPath
@@ -532,6 +533,14 @@ function Show-Preview($Item) {
   return $script:Overlay.Count
 }
 
+function Update-Alive {
+  $now = Get-Date
+  if ($script:AliveStamp -and ($now - $script:AliveStamp).TotalSeconds -lt 5) { return }
+  $script:AliveStamp = $now
+  try {
+    Set-Content -LiteralPath $script:AlivePath -Value $now.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') -Encoding utf8 -NoNewline
+  } catch { }
+}
 function Invoke-CtlCheck {
   if (-not (Test-Path -LiteralPath $script:CtlPath)) { return }
   try { $stamp = (Get-Item -LiteralPath $script:CtlPath).LastWriteTimeUtc } catch { return }
@@ -942,6 +951,7 @@ function Invoke-Tick {
       $stamp = (Get-Item $script:SettingsPath).LastWriteTimeUtc
       if ($stamp -ne $script:SettingsStamp) { Invoke-ReloadSettings }
     }
+    Update-Alive
     Invoke-CtlCheck
     $signal = $false
     try { $signal = [RemindSignal]::Dirty } catch { }
@@ -972,6 +982,7 @@ function Invoke-Tick {
 }
 
 $script:AllowClose = $false
+$script:AliveStamp = $null
 $script:CtlStamp = [datetime]::MinValue
 $script:SoundTimer = $null
 $script:WatchFailed = $false
@@ -991,6 +1002,7 @@ $ticker.add_Tick({ Invoke-Tick })
 $ticker.Start()
 $script:Ticker = $ticker
 
+Update-Alive
 Write-RemindLog ('启动 pid=' + $PID + ' spaces=' + (@($script:Settings.spaces).Count) + ' screens=' + $script:Settings.screens + ' signal=' + $script:HasSignal)
 
 [System.Windows.Forms.Application]::Run()
