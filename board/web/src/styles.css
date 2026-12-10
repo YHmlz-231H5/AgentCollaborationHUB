@@ -473,16 +473,18 @@ button.ghost:hover:not(:disabled) { background: #262626; border-color: var(--lin
   background: transparent;
   transition: background 0.15s ease;
 }
-.row.from-operator::before { background: var(--accent); }
-/* 审核员：三段色竖条（浅蓝 / 蓝 / 深蓝，段间留 1px 空隙）—— 不靠色相也能和操作员的实心橙区分 */
+/* 操作员：实心蓝 */
+.row.from-operator::before { background: var(--info); }
+/* 审核员：三段不同色系（紫 / 青 / 品红，段间留 3% 透明缝）
+   —— 与操作员的实心蓝在「色相」和「实心 vs 分段」两层都能区分 */
 .row.from-reviewer::before {
   background: linear-gradient(
     180deg,
-    #a8d5f2 0 31%,
+    #9b6cf0 0 31%,
     transparent 31% 34%,
-    #5b9bd5 34% 65%,
+    #2fb6a3 34% 65%,
     transparent 65% 68%,
-    #1f5080 68% 100%
+    #e0559b 68% 100%
   );
 }
 .row:hover::before { filter: brightness(1.25); }
