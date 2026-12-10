@@ -471,6 +471,20 @@ const server = createServer(function (req, res) {
 });
 ensureWatchers();
 
+server.on('error', function (e) {
+  if (e.code === 'EADDRINUSE') {
+    console.error('');
+    console.error('[board] 端口 ' + PORT + ' 已被占用 —— 很可能已经有一个看板在跑。');
+    console.error('[board]   直接用现有的：http://127.0.0.1:' + PORT);
+    console.error('[board]   要换端口：node server/server.mjs --port 8788');
+    console.error('[board]   要看是谁占的：Get-NetTCPConnection -LocalPort ' + PORT + ' -State Listen');
+    console.error('');
+    process.exit(1);
+  }
+  console.error('[board] 启动失败：' + e.message);
+  process.exit(1);
+});
+
 server.listen(PORT, '127.0.0.1', function () {
   PORT = server.address().port;   // --port 0 时由系统分配，避免撞上系统保留端口段
   console.log('BOARD http://127.0.0.1:' + PORT + ' remindme=' + REMINDME);
