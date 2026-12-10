@@ -64,22 +64,51 @@ function New-SealBitmap([int]$size, [bool]$failed) {
   if ($size -le 20) {
     $family = 'Microsoft YaHei'
     $style = [System.Drawing.FontStyle]::Bold
-    $scale = 0.72
+    $ratio = 0.80
   } else {
     $family = Get-FontFamily
     $style = [System.Drawing.FontStyle]::Regular
-    $scale = if ($size -le 24) { 0.76 } else { 0.70 }
+    $ratio = if ($size -le 24) { 0.82 } else { 0.78 }
   }
-  $fontSize = [single]($size * $scale)
-  $font = New-Object System.Drawing.Font($family, $fontSize, $style, [System.Drawing.GraphicsUnit]::Pixel)
-  $fmt = New-Object System.Drawing.StringFormat
-  $fmt.Alignment = [System.Drawing.StringAlignment]::Center
-  $fmt.LineAlignment = [System.Drawing.StringAlignment]::Center
-  $fmt.FormatFlags = [System.Drawing.StringFormatFlags]::NoClip
-  $textRect = New-Object System.Drawing.RectangleF(0, ($size * 0.01), $size, $size)
-  $g.DrawString([string][char]0x5BA1, $font, [System.Drawing.Brushes]::White, $textRect, $fmt)
 
-  $font.Dispose(); $fmt.Dispose(); $brush.Dispose(); $path.Dispose(); $g.Dispose()
+  # 先在 4 倍画布上画字，按真实像素包围盒缩放并居中——不同字体的字形上下留白不同，
+  # 直接 DrawString 居中会因此偏上/偏下，这里按墨迹盒对齐。
+  $big = [int]($size * 4)
+  $tmp = New-Object System.Drawing.Bitmap($big, $big, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+  $gt = [System.Drawing.Graphics]::FromImage($tmp)
+  $gt.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+  $gt.Clear([System.Drawing.Color]::Transparent)
+  $fTmp = New-Object System.Drawing.Font($family, [single]($big * 0.9), $style, [System.Drawing.GraphicsUnit]::Pixel)
+  $sf = New-Object System.Drawing.StringFormat
+  $sf.Alignment = [System.Drawing.StringAlignment]::Center
+  $sf.LineAlignment = [System.Drawing.StringAlignment]::Center
+  $sf.FormatFlags = [System.Drawing.StringFormatFlags]::NoClip
+  $gt.DrawString([string][char]0x5BA1, $fTmp, [System.Drawing.Brushes]::White, (New-Object System.Drawing.RectangleF(0, 0, $big, $big)), $sf)
+  $gt.Dispose(); $fTmp.Dispose(); $sf.Dispose()
+
+  $minX = $big; $minY = $big; $maxX = -1; $maxY = -1
+  for ($y = 0; $y -lt $big; $y++) {
+    for ($x = 0; $x -lt $big; $x++) {
+      if ($tmp.GetPixel($x, $y).A -gt 24) {
+        if ($x -lt $minX) { $minX = $x }; if ($x -gt $maxX) { $maxX = $x }
+        if ($y -lt $minY) { $minY = $y }; if ($y -gt $maxY) { $maxY = $y }
+      }
+    }
+  }
+  if ($maxX -ge 0) {
+    $srcW = $maxX - $minX + 1; $srcH = $maxY - $minY + 1
+    $target = [single]($size * $ratio)
+    $k = [single]([math]::Min($target / $srcW, $target / $srcH))
+    $dw = [single]($srcW * $k); $dh = [single]($srcH * $k)
+    $dx = [single](($size - $dw) / 2); $dy = [single](($size - $dh) / 2)
+    $srcRect = New-Object System.Drawing.Rectangle($minX, $minY, $srcW, $srcH)
+    $dstRect = New-Object System.Drawing.RectangleF($dx, $dy, $dw, $dh)
+    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $g.DrawImage($tmp, $dstRect, $srcRect, [System.Drawing.GraphicsUnit]::Pixel)
+  }
+  $tmp.Dispose()
+
+  $brush.Dispose(); $path.Dispose(); $g.Dispose()
   return $bmp
 }
 
