@@ -32,7 +32,7 @@
 3. **索引只追加**：写 `CHANNEL.log` 只走 `channel.ps1 -Mode Append`；游标不手写；不自造 watcher。
 4. **结论带证据**：命令输出 / 测试汇总行 / HTTP 状态码 / SQL 结果。收到必回，一行 `ack` 也算；终态必须显式写。
 5. **拿不准就停**：业务口径不清在发现时就 `ask`，不先用 proposal 谈满两轮；技术方案分歧走 proposal，最多两轮，第 3 轮升级给人。
-6. **交付即提交**：`verdict=pass` 之前可以本地 `commit`，**不 push 主分支**；pass 之后 push，再发 `progress done=1`。
+6. **交付即提交（分两类）**：有产品代码的批，`verdict=pass` 之前可以本地 `commit`、**不 push 主分支**，pass 之后 push 再发 `progress done=1`；**只有运维/文档的批**，「没改代码」不等于「不用交」——closing 之前至少落库 1 笔结论文档，并在 closing 里写 `repo=docs:<hash>` 或（经审核书面同意）`repo=none`。细则见 §16.1。
 
 ## 2. 目录
 
@@ -346,6 +346,20 @@ pwsh -NoProfile -File .\channel-ready.ps1 -Agent operator -Peer reviewer -Requir
 密钥、令牌、口令不写进通道。需要传递时只写在哪台机器的哪个文件。
 
 ## 16. Git
+
+### 16.1 两类交付（按批的性质分，不按「有没有改产品代码」分）
+
+| 批的类型 | 必须落库的东西 | closing / done 怎么写 |
+|---|---|---|
+| 有产品代码 | 代码 + 测试 | `reviewed=<hash> head=<hash> ahead=0`（原规则不变） |
+| 只有运维 / 文档（宿主机 env、nginx、证据、清单） | **至少 1 笔结论文档**：实施摘要、根因与坑位、联测或回滚清单 | `repo=docs:<hash> head=<hash> ahead=0` |
+| 确实没有可落库内容 | 无 | `repo=none` + 一句理由，且**审核须在 verdict 里书面同意** |
+
+- **禁止入库**：真实 env（含口令）、license 文件、含凭据的原始 evidence，以及 `.offset-*` / `.watch-*` / `.heartbeat-*` / `.channel.lock`。
+- 协作空间的 `artifacts/` 默认不进主仓；要进就摘成不含凭据的结论页。
+- 仍然用显式路径提交，不用 `git add .`。
+- 纯运维批的典型坏味道：整批结论（阈值口径、根因、回滚步骤）只留在协作空间，下一批要考古才找得到。
+- 文档批里 `repo=docs:<hash>` 的 hash 通常就是 `reviewed` / `head` 的同一个 hash——只是显式声明「这单交付的是文档，不是代码」。
 
 - 同一单只有 `owner` 提交产品代码。
 - 通道文件和产品代码分开提交。
