@@ -8,3 +8,29 @@
 .heartbeat-*
 .selftest-*
 *.log.tmp
+
+# artifacts/：默认不入库（体积与凭据风险），只放行可复跑的脚本与结论页
+artifacts/**
+!artifacts/
+!artifacts/**/
+!artifacts/**/*.md
+!artifacts/**/*.py
+!artifacts/**/*.ps1
+!artifacts/**/*.json
+!artifacts/**/*.txt
+!artifacts/**/*.csv
+
+# 原始大件与敏感件：任何目录都不入库（要留就另存，只把摘要写进结论页）
+*.pcap
+*.dump
+*.sql
+*.zip
+*.tar.gz
+*.7z
+*.pem
+*.key
+*.pfx
+*.license
+*.lic
+.env
+.env.*

@@ -356,7 +356,7 @@ pwsh -NoProfile -File .\channel-ready.ps1 -Agent operator -Peer reviewer -Requir
 | 确实没有可落库内容 | 无 | `repo=none` + 一句理由，且**审核须在 verdict 里书面同意** |
 
 - **禁止入库**：真实 env（含口令）、license 文件、含凭据的原始 evidence，以及 `.offset-*` / `.watch-*` / `.heartbeat-*` / `.channel.lock`。
-- 协作空间的 `artifacts/` 默认不进主仓；要进就摘成不含凭据的结论页。
+- `artifacts/` 只放两类：**可复跑的探针脚本**（`.py` / `.ps1`）和**小体积结论证据**（`.md` / `.txt` / `.json` / `.csv`）；其它类型（二进制、抓包、压缩包、证书私钥、env）由 `.gitignore` 挡住。原始大件另存，只把摘要写进结论页。
 - 仍然用显式路径提交，不用 `git add .`。
 - 纯运维批的典型坏味道：整批结论（阈值口径、根因、回滚步骤）只留在协作空间，下一批要考古才找得到。
 - 文档批里 `repo=docs:<hash>` 的 hash 通常就是 `reviewed` / `head` 的同一个 hash——只是显式声明「这单交付的是文档，不是代码」。
