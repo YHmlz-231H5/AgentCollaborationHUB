@@ -356,6 +356,14 @@ async function handle(req, res) {
     res.writeHead(200, { 'content-type': mime, 'cache-control': 'public, max-age=3600' });
     return res.end(readFileSync(file));
   }
+  // 站点图标：dist 根下的固定白名单（Vite 会把 web/public 拷到 dist 根）
+  const ICONS = { '/favicon.ico': 'image/x-icon', '/favicon-16.png': 'image/png', '/favicon-32.png': 'image/png', '/favicon-48.png': 'image/png', '/favicon-180.png': 'image/png' };
+  if (req.method === 'GET' && ICONS[p]) {
+    const f = join(BOARD, 'web', 'dist', p.slice(1));
+    if (!existsSync(f)) return json(res, 404, { error: '图标缺失：先 npm run build' });
+    res.writeHead(200, { 'content-type': ICONS[p], 'cache-control': 'public, max-age=86400' });
+    return res.end(readFileSync(f));
+  }
   if (req.method === 'GET' && p === '/api/session') return json(res, 200, { token: TOKEN, port: PORT });
   if (req.method === 'GET' && p === '/api/events') {
     res.writeHead(200, {
