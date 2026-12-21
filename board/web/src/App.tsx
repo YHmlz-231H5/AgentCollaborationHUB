@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getSpace, listSpaces, remindmeHealth, startRemindme } from './api';
+import { getSpace, getSettings, listSpaces, remindmeHealth, saveSettings, startRemindme } from './api';
 import type { Letter, SpaceDetail, SpaceSummary } from './types';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -171,6 +171,27 @@ export default function App() {
   const gridCols =
     (layout.leftHidden ? 0 : layout.left) + 'px 6px ' + midCol + ' 6px ' + rightCol;
 
+  // 从列表移除：只改 remindme/settings.json 的 spaces，不动磁盘文件
+  const onRemoveSpace = async (path: string, name: string) => {
+    const ok = window.confirm(
+      '从看板移除「' + name + '」？\n\n' +
+      '只从提醒器监听列表（settings.spaces）移除，不删除磁盘上的任何文件；之后可在「提醒器设置 → 监听空间」里重新加回。'
+    );
+    if (!ok) return;
+    try {
+      const cfg = await getSettings();
+      const next = cfg.settings.spaces.filter((p) => p !== path);
+      if (next.length === cfg.settings.spaces.length) { void loadSpaces(); return; }
+      await saveSettings(cfg.revision, { spaces: next });
+      if (activePath === path) { setActivePath(null); setDetail(null); setLetter(null); }
+      await loadSpaces();
+    } catch (e: any) {
+      if (e.status === 409) alert('配置刚被别的程序改了，请再点一次移除。');
+      else alert('移除失败：' + (e.payload?.error || e.message));
+      void loadSpaces();
+    }
+  };
+
   const entries = detail ? detail.entries.slice().reverse() : [];
 
   return (
@@ -242,6 +263,13 @@ export default function App() {
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActivePath(s.path); } }}
             >
               <div className="n">{s.name}</div>
+              <button
+                className="space-del"
+                title="从列表移除（不删文件）"
+                aria-label={'从列表移除 ' + s.name}
+                onClick={(ev) => { ev.stopPropagation(); void onRemoveSpace(s.path, s.name); }}
+                onKeyDown={(ev) => ev.stopPropagation()}
+              >×</button>
               <div className="s">
                 <span className={'badge b-' + s.status.key}>{s.status.label}</span>
                 <span> {s.count} 封 · {s.activeMin === null ? '-' : s.activeMin + ' 分钟前'}</span>
