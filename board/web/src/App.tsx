@@ -60,6 +60,24 @@ function fmtDur(m: number): string {
   return r ? h + ' 小时 ' + r + ' 分' : h + ' 小时';
 }
 
+function IconMail() {
+  return (
+    <svg className="ico" viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="1.6" y="3.4" width="12.8" height="9.2" rx="1.4" />
+      <path d="M2.2 4.6 8 8.8l5.8-4.2" />
+    </svg>
+  );
+}
+
+function IconClock() {
+  return (
+    <svg className="ico" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="8" r="5.9" />
+      <path d="M8 4.7V8l2.3 1.4" />
+    </svg>
+  );
+}
+
 function fmtAgo(min: number): string {
   if (min < 1) return '刚刚';
   if (min < 60) return min + ' 分钟前';
@@ -338,8 +356,12 @@ export default function App() {
               </div>
               <div className="s">
                 <span className={'badge b-' + s.status.key}>{s.status.label}</span>
-                <span className="cnt">来信 <b>{s.count}</b></span>
-                <span className="ago">{s.activeMin === null ? '无来信' : '上一封 ' + fmtAgo(s.activeMin)}</span>
+                <span className="cnt" title={'来信 ' + s.count + ' 封'} aria-label={'来信 ' + s.count + ' 封'}><IconMail /><b>{s.count}</b></span>
+                <span
+                  className="ago"
+                  title={s.activeMin === null ? '无来信' : '上一封 ' + fmtAgo(s.activeMin) + (s.lastAt ? '（' + fmtStamp(s.lastAt) + '）' : '')}
+                  aria-label={s.activeMin === null ? '无来信' : '上一封 ' + fmtAgo(s.activeMin)}
+                ><IconClock />{s.activeMin === null ? '—' : fmtAgo(s.activeMin)}</span>
               </div>
             </div>
           ))}

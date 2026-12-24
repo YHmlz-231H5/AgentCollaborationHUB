@@ -91,7 +91,9 @@ aside { padding: var(--s2); border-right: 1px solid var(--line); overflow: auto;
 .space .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .space .s { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: var(--fs-xs); color: var(--dim); white-space: nowrap; }
 .space .s .badge { flex: none; }
-.space .s .cnt, .space .s .ago { overflow: hidden; text-overflow: ellipsis; }
+.space .s .cnt, .space .s .ago { display: inline-flex; align-items: center; gap: 3px; overflow: hidden; text-overflow: ellipsis; }
+.space .s .ico { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; opacity: 0.75; }
+.space .s .ago { color: var(--dim-2); }
 .space .s .cnt b { color: var(--fg); font-weight: 600; }
 
 /* ---------- 状态徽章 ---------- */
