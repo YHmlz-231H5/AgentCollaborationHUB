@@ -31,6 +31,14 @@ function loadLayout(): Layout {
 
 // 索引行里的时间是 UTC（…Z），展示时转成本机时区
 // 角色缩写：取前两个字母；广播保留 all
+// 长路径只显示尾部（父目录 + 空间名），完整路径放 title 里
+function shortPath(p: string): string {
+  if (!p) return '';
+  const parts = p.split(/[\\/]+/).filter(Boolean);
+  if (parts.length <= 2) return p;
+  return '…\\' + parts.slice(-2).join('\\');
+}
+
 function shortRole(name: string): string {
   if (!name) return '?';
   if (name === 'all') return 'all';
@@ -263,6 +271,7 @@ export default function App() {
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActivePath(s.path); } }}
             >
               <div className="n">{s.name}</div>
+              <div className="p" title={s.path}>{shortPath(s.path)}</div>
               <button
                 className="space-del"
                 title="从列表移除（不删文件）"
@@ -294,6 +303,7 @@ export default function App() {
                 {detail.name}
                 <span className={'badge b-' + detail.status.key}>{detail.status.label}</span>
               </h2>
+              <div className="detail-path" title="协作空间路径">{detail.path}</div>
               <div className="kv">
                 <span>信件 <b>{detail.entries.length}</b></span>
                 <span>本单时长 <b>{detail.durationMin} 分钟</b></span>

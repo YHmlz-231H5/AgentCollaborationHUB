@@ -529,3 +529,26 @@ button.space-del {
 }
 .space:hover button.space-del, .space:focus-within button.space-del, .space.on button.space-del { opacity: 1; }
 button.space-del:hover { background: rgba(224, 90, 90, 0.18); color: #ef8d8d; }
+/* 空间卡路径行 + 详情区完整路径 */
+.space .p {
+  margin-top: 2px;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--dim-2);
+  white-space: normal;
+  word-break: break-all;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  user-select: text;
+}
+.detail-path {
+  margin: -4px 0 8px;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 11px;
+  color: var(--dim-2);
+  word-break: break-all;
+  user-select: text;
+}
