@@ -324,7 +324,7 @@ function Complete-Current {
   if ($null -eq $script:Current) { return }
   $item = $script:Current
   if ($item.IsPreview) { Write-RemindLog '预览结束（知道了）'; Close-Overlay '预览'; return }
-  Set-Alerted -State $script:State -Space $item.Space -Id $item.Id
+  Set-Alerted -State $script:State -Space $item.Space -Id $item.Id -File (Split-Path $item.Path -Leaf)
   Save-RemindState -State $script:State -Path $script:StatePath
   for ($i = $script:Queue.Count - 1; $i -ge 0; $i--) {
     if ($script:Queue[$i].Key -eq $item.Key -and $script:Queue[$i].Id -eq $item.Id) { $script:Queue.RemoveAt($i) }

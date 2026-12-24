@@ -92,7 +92,7 @@ $itemsB = @(Get-SpaceItems -Space $b -Settings $settings -State $state)
 Assert 'same id in two spaces independent' ($itemsB.Count -eq 1 -and $itemsB[0].Id -eq '0001' -and $itemsB[0].Key -ne $items3[0].Key) ('count=' + $itemsB.Count)
 
 # 标已提醒 -> 不再出现
-Set-Alerted -State $state -Space $a -Id '0001'
+Set-Alerted -State $state -Space $a -Id '0001' -File $f1
 $afterA = @(Get-SpaceItems -Space $a -Settings $settings -State $state)
 $afterB = @(Get-SpaceItems -Space $b -Settings $settings -State $state)
 Assert 'alerted is per space' (@($afterA | Where-Object { $_.Id -eq '0001' }).Count -eq 0 -and @($afterB | Where-Object { $_.Id -eq '0001' }).Count -eq 1) ('A=' + $afterA.Count + ' B=' + $afterB.Count)
@@ -103,13 +103,22 @@ Add-Index $c (Index-Line '0007' '0007-x-to-y-gone.md' 'ask')
 $itemsC = @(Get-SpaceItems -Space $c -Settings $settings -State $state)
 Assert 'missing md surfaces as missing' ($itemsC.Count -eq 1 -and $itemsC[0].Type -eq 'missing') ('count=' + $itemsC.Count + ' type=' + $itemsC[0].Type)
 
-# 通道变短 -> 自动重置该空间状态（编号复用不会吞信）
+# 通道变短、同一文件还在 -> 不清 alerted，历史不重弹（2026-12-24 21:00 连弹 5 个的根因）
 $beforeReset = @(Get-SpaceItems -Space $a -Settings $settings -State $state)
 $logPathA = Join-Path $a 'agents connection\CHANNEL.log'
 [System.IO.File]::WriteAllText($logPathA, ((Index-Line '0001' $f1 'ask') + $nl), $utf8)
 $reset = Sync-SpaceTotal -Space $a -State $state
-$afterReset = @(Get-SpaceItems -Space $a -Settings $settings -State $state)
-Assert 'channel shrink resets state' ($reset -and @($afterReset | Where-Object { $_.Id -eq '0001' }).Count -eq 1) ('reset=' + $reset + ' count=' + $afterReset.Count)
+$afterShrink = @(Get-SpaceItems -Space $a -Settings $settings -State $state)
+Assert 'shrink keeps alerted for same file' ($reset -and @($afterShrink | Where-Object { $_.Id -eq '0001' }).Count -eq 0) ('reset=' + $reset + ' count=' + $afterShrink.Count)
+
+# 同号换成另一个文件（真·编号复用）-> 这个号重新待决
+$cA = Join-Path $a 'agents connection'
+$f1new = '0001-x-to-y-reuse.md'
+Copy-Item (Join-Path $cA $f1) (Join-Path $cA $f1new) -Force
+[System.IO.File]::WriteAllText($logPathA, ((Index-Line '0001' $f1new 'ask') + $nl), $utf8)
+$reset2 = Sync-SpaceTotal -Space $a -State $state
+$afterReuse = @(Get-SpaceItems -Space $a -Settings $settings -State $state)
+Assert 'id reuse with new file alerts again' ($reset2 -and @($afterReuse | Where-Object { $_.Id -eq '0001' }).Count -eq 1) ('reset2=' + $reset2 + ' count=' + $afterReuse.Count)
 
 # 安静时段
 Assert 'quiet hours inside' (Test-QuietHours '12:00-13:00' (Get-Date '2026-12-08T12:30:00')) ''

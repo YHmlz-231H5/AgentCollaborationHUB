@@ -91,10 +91,11 @@ function Get-SpaceState {
   param($State, [string]$Space)
   $key = Get-SpaceKey $Space
   if (-not $State.spaces.Contains($key)) {
-    $State.spaces[$key] = [ordered]@{ alerted = [ordered]@{}; baseline = @(); lastTotal = 0; pushed = [ordered]@{} }
+    $State.spaces[$key] = [ordered]@{ alerted = [ordered]@{}; alertedFile = [ordered]@{}; baseline = @(); lastTotal = 0; pushed = [ordered]@{} }
   }
   $ss = $State.spaces[$key]
   if (-not $ss.Contains('alerted')) { $ss['alerted'] = [ordered]@{} }
+  if (-not $ss.Contains('alertedFile')) { $ss['alertedFile'] = [ordered]@{} }
   if (-not $ss.Contains('baseline')) { $ss['baseline'] = @() }
   if (-not $ss.Contains('lastTotal')) { $ss['lastTotal'] = 0 }
   if (-not $ss.Contains('pushed')) { $ss['pushed'] = [ordered]@{} }
@@ -213,18 +214,46 @@ function Sync-SpaceTotal {
   param([string]$Space, $State)
   $ss = Get-SpaceState $State $Space
   $log = Join-Path (Join-Path $Space 'agents connection') 'CHANNEL.log'
-  $total = @(Get-CompleteIndexLines $log).Count
+  $lines = @(Get-CompleteIndexLines $log)
+  $total = $lines.Count
   $last = [int]$ss['lastTotal']
-  $reset = $false
+  $changed = $false
+
   if ($total -lt $last) {
-    $ss['alerted'] = [ordered]@{}
-    $ss['baseline'] = @()
-    $ss['pushed'] = [ordered]@{}
-    $reset = $true
-    Write-RemindLog ('通道行数变少（' + $last + ' -> ' + $total + '），重置该空间状态：' + $Space)
+    # 旧逻辑：行数变少就整份清空 alerted + baseline（为「清空重来 / 编号复用」）。
+    # 2026-12-24 21:00 实测：一次临时回退（48 -> 30，随即补回）触发了它，
+    # 历史 ask 全部重新待决 → 连弹 5 个。改成按 id + 文件名对账，不再清空：
+    #  - 同 id 还是同文件 → 同一封旧信，保持已提醒；
+    #  - 同 id 换了别的文件 → 真·编号复用，才从 alerted 里去掉，让它重新待决；
+    #  - 行数变短可能只是临时回退（比如 git checkout / 日志重写），行补回来也不再弹。
+    Write-RemindLog ('通道行数变少（' + $last + ' -> ' + $total + '），按 id+文件名 对账（不清 alerted）：' + $Space)
+    $changed = $true
   }
+
+  if ($total -le $last) {
+    if (-not $ss.Contains('alertedFile')) { $ss['alertedFile'] = [ordered]@{} }
+    $seen = @{}
+    foreach ($line in $lines) { $e = ConvertFrom-IndexLine $line; if ($e) { $seen[$e.Id] = $e.File } }
+    $dropped = 0
+    foreach ($id in @($ss['alerted'].Keys)) {
+      if (-not $seen.ContainsKey($id)) { continue }
+      if (-not $ss['alertedFile'].Contains($id)) { continue }
+      $old = [string]$ss['alertedFile'][$id]
+      if ($old -and $old -ne $seen[$id]) {
+        $ss['alerted'].Remove($id)
+        $ss['alertedFile'].Remove($id)
+        $ss['baseline'] = @(@($ss['baseline']) | Where-Object { $_ -ne $id })
+        $dropped++
+      }
+    }
+    if ($dropped -gt 0) {
+      Write-RemindLog ('同号换了文件，重新待决 ' + $dropped + ' 条：' + $Space)
+      $changed = $true
+    }
+  }
+
   $ss['lastTotal'] = $total
-  return $reset
+  return $changed
 }
 
 function Set-SpaceBaseline {
@@ -238,9 +267,10 @@ function Set-SpaceBaseline {
 }
 
 function Set-Alerted {
-  param($State, [string]$Space, [string]$Id)
+  param($State, [string]$Space, [string]$Id, [string]$File = '')
   $ss = Get-SpaceState $State $Space
   $ss['alerted'][$Id] = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+  if ($File) { $ss['alertedFile'][$Id] = $File }
   while ($ss['alerted'].Count -gt 500) {
     $first = @($ss['alerted'].Keys)[0]
     $ss['alerted'].Remove($first)
