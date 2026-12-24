@@ -108,6 +108,9 @@ export default function App() {
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const [spaceMenu, setSpaceMenu] = useState<{ path: string; left: number; top: number } | null>(null);
   const closeMenuTimer = useRef<number | null>(null);
+  const [renameFor, setRenameFor] = useState<string | null>(null);
+  const [renameVal, setRenameVal] = useState('');
+  const [renameErr, setRenameErr] = useState('');
   const [dragPath, setDragPath] = useState<string | null>(null);
   const dragPathRef = useRef<string | null>(null);
   const dragOrderRef = useRef<string[]>([]);
@@ -251,6 +254,7 @@ export default function App() {
   };
   const openSpaceMenu = (el: HTMLElement, path: string) => {
     holdSpaceMenu();
+    if (renameFor && renameFor !== path) setRenameFor(null);
     const r = el.getBoundingClientRect();
     const W = 248; const H = 232;
     const left = Math.max(8, Math.min(r.right - W, window.innerWidth - W - 8));
@@ -259,6 +263,7 @@ export default function App() {
     setSpaceMenu({ path, left, top });
   };
   const closeSpaceMenuSoon = () => {
+    if (renameFor) return; // 重命名进行中：别因鼠标移出把输入框关了
     holdSpaceMenu();
     closeMenuTimer.current = window.setTimeout(() => setSpaceMenu(null), 160);
   };
@@ -272,26 +277,31 @@ export default function App() {
     }
   };
 
-  // 重命名：存 settings.spaceNames（path -> 显示名）；留空 = 恢复目录名
-  const renameSpace = async (path: string, current: string) => {
-    const val = window.prompt('给这个空间起个名字（留空 = 恢复原名）\n' + path, current);
-    if (val === null) return;
-    const name = val.trim().slice(0, 40);
+  // 重命名：在 ⋯ 悬浮窗内直接输入（不再用浏览器 prompt）；留空 = 恢复目录名
+  const beginRename = (path: string, current: string) => {
+    setRenameFor(path);
+    setRenameVal(current);
+    setRenameErr('');
+  };
+  const submitRename = async (path: string) => {
+    const name = renameVal.trim().slice(0, 40);
     try {
       const cfg = await getSettings();
       const map: Record<string, string> = Object.assign({}, cfg.settings.spaceNames || {});
       if (name) map[path] = name; else delete map[path];
       await saveSettings(cfg.revision, { spaceNames: map });
+      setRenameFor(null); setRenameVal(''); setRenameErr('');
+      setSpaceMenu(null);
       await loadSpaces();
       if (activePath === path) void loadDetail(path);
     } catch (e: any) {
-      if (e.status === 409) alert('配置刚被别的程序改了，请再试一次。');
-      else alert('重命名失败：' + (e.payload?.error || e.message));
+      setRenameErr(e.status === 409 ? '配置刚被别的程序改了，请再点一次确定。' : ('重命名失败：' + (e.payload?.error || e.message)));
     }
   };
 
   // 拖拽换位：拖动中即时 reorder，松手才落盘（PUT spaces 顺序）
   const onCardDragStart = (e: React.DragEvent, path: string) => {
+    if (renameFor) { e.preventDefault(); return; }
     if ((e.target as HTMLElement).closest('button, .space-more-wrap')) { e.preventDefault(); return; }
     dragPathRef.current = path;
     dragOrderRef.current = spacesRef.current.map((x) => x.path);
@@ -409,7 +419,16 @@ export default function App() {
               onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setActivePath(s.path); } }}
             >
               <div className="space-head">
-                <span className="n" title={s.path + ' · 双击改名'} onDoubleClick={(e) => { e.stopPropagation(); void renameSpace(s.path, s.name); }}>{s.name}</span>
+                <span
+                  className="n"
+                  title={s.path + ' · 双击改名'}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    const wrap = (e.currentTarget.parentElement as HTMLElement | null)?.querySelector('.space-more-wrap') as HTMLElement | null;
+                    if (wrap) openSpaceMenu(wrap, s.path);
+                    beginRename(s.path, s.name);
+                  }}
+                >{s.name}</span>
                 <span
                   className="space-more-wrap"
                   onClick={(ev) => ev.stopPropagation()}
@@ -525,24 +544,50 @@ export default function App() {
             onMouseLeave={closeSpaceMenuSoon}
           >
             <div className="pop-path">{s.path}</div>
-            <div className="pop-actions">
-              <button type="button" className="pop-btn" onClick={() => { setSpaceMenu(null); void renameSpace(s.path, s.name); }}>
-                重命名
-              </button>
-              <button type="button" className="pop-btn" onClick={() => void copyPath(s.path)}>
-                {copiedPath === s.path ? '已复制' : '复制路径'}
-              </button>
-              <button type="button" className="pop-btn danger" onClick={() => { setSpaceMenu(null); void onRemoveSpace(s.path, s.name); }}>
-                移出列表
-              </button>
-            </div>
-            <div className="pop-rows">
-              <div><span>本单时长</span><b>{fmtDur(s.durationMin)}</b></div>
-              <div><span>首封</span><b>{fmtStamp(s.firstAt)}</b></div>
-              <div><span>上一封</span><b>{fmtStamp(s.lastAt)}</b></div>
-              <div><span>最近编号</span><b>{s.last || '—'}</b></div>
-              <div><span>求助/阻塞</span><b>{s.pending} 封</b></div>
-            </div>
+            {renameFor === s.path ? (
+              <div className="pop-rename">
+                <input
+                  className="pop-rename-input"
+                  autoFocus
+                  value={renameVal}
+                  maxLength={40}
+                  placeholder="输入新名字（留空 = 恢复原名）"
+                  aria-label="空间新名字"
+                  onChange={(ev) => setRenameVal(ev.target.value)}
+                  onKeyDown={(ev) => {
+                    if (ev.key === 'Enter') { ev.preventDefault(); void submitRename(s.path); }
+                    if (ev.key === 'Escape') { ev.preventDefault(); setRenameFor(null); setRenameErr(''); setSpaceMenu(null); }
+                  }}
+                />
+                {renameErr && <div className="pop-rename-err">{renameErr}</div>}
+                <div className="pop-actions">
+                  <button type="button" className="pop-btn" onClick={() => void submitRename(s.path)}>确定</button>
+                  <button type="button" className="pop-btn" onClick={() => { setRenameFor(null); setRenameErr(''); setSpaceMenu(null); }}>取消</button>
+                </div>
+                <div className="pop-hint">留空 = 恢复目录名 · Enter 确定 · Esc 取消</div>
+              </div>
+            ) : (
+              <>
+                <div className="pop-actions">
+                  <button type="button" className="pop-btn" onClick={() => beginRename(s.path, s.name)}>
+                    重命名
+                  </button>
+                  <button type="button" className="pop-btn" onClick={() => void copyPath(s.path)}>
+                    {copiedPath === s.path ? '已复制' : '复制路径'}
+                  </button>
+                  <button type="button" className="pop-btn danger" onClick={() => { setSpaceMenu(null); void onRemoveSpace(s.path, s.name); }}>
+                    移出列表
+                  </button>
+                </div>
+                <div className="pop-rows">
+                  <div><span>本单时长</span><b>{fmtDur(s.durationMin)}</b></div>
+                  <div><span>首封</span><b>{fmtStamp(s.firstAt)}</b></div>
+                  <div><span>上一封</span><b>{fmtStamp(s.lastAt)}</b></div>
+                  <div><span>最近编号</span><b>{s.last || '—'}</b></div>
+                  <div><span>求助/阻塞</span><b>{s.pending} 封</b></div>
+                </div>
+              </>
+            )}
           </div>
         );
       })()}

@@ -564,3 +564,18 @@ button.space-more:hover { background: var(--panel-hi); color: var(--fg); }
   word-break: break-all;
   user-select: text;
 }
+/* ⋯ 弹窗内改名输入框 */
+.space-pop .pop-rename { margin-top: 8px; }
+.space-pop .pop-rename-input {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--line-hi);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: var(--fs-sm);
+  outline: none;
+}
+.space-pop .pop-rename-input:focus { border-color: var(--accent); }
+.space-pop .pop-rename-err { margin-top: 6px; font-size: var(--fs-xs); color: #ef8d8d; }
+.space-pop .pop-hint { margin-top: 6px; font-size: 10px; color: var(--dim-2); }
