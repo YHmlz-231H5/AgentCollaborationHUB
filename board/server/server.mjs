@@ -465,11 +465,14 @@ async function handle(req, res) {
     const script = join(REMINDME, 'remindme.ps1');
     if (!existsSync(script)) return json(res, 500, { ok: false, error: '找不到 remindme.ps1：' + script });
     try {
-      // 注意：Windows 上 detached:true 会让 pwsh 起不来（实测四种组合，只有不分离可用）
-      const child = spawn('pwsh.exe', ['-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-File', script], {
-        stdio: 'ignore', windowsHide: true, cwd: REMINDME,
-      });
-      child.unref();
+      // Windows 上 detached:true 会让 pwsh 起不来（实测四种组合，只有不分离可用）。
+      // 但直接 spawn 的子进程会随 node 一起死（实测：Stop-Process node 后 remindme 同秒消失，
+      // 2026-12-24 18:44 我就是重启 server 时把它带走的）。
+      // 所以经 Start-Process 中转：中间 pwsh 立刻退出，提醒器成为独立进程——重启 server 不再带走它。
+      const argline = '-NoProfile -STA -WindowStyle Hidden -File "' + script + '"';
+      const ps = "Start-Process -FilePath pwsh.exe -ArgumentList '" + argline.replace(/'/g, "''") + "' -WindowStyle Hidden";
+      const mid = spawn('pwsh.exe', ['-NoProfile', '-Command', ps], { stdio: 'ignore', windowsHide: true });
+      mid.unref();
     } catch (e) {
       return json(res, 500, { ok: false, error: '启动失败：' + e.message });
     }
