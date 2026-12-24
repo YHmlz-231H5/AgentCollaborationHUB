@@ -30,7 +30,7 @@
 1. **列出来不算已读**：`Unread` / `Watch` 只显示最老的一封发给我的信，**不写游标**；处理并 `Append` 成功后，用 `Ack -Id <编号>` 显式消费。
 2. **一个循环**：干活 → 等通道 → 处理 → 再等。操作员和审核员都挂 `watch-loop.ps1`，各只挂一个。命中后处理、回信、Ack，然后重挂。
 3. **索引只追加**：写 `CHANNEL.log` 只走 `channel.ps1 -Mode Append`；游标不手写；不自造 watcher。
-4. **结论带证据**：命令输出 / 测试汇总行 / HTTP 状态码 / SQL 结果。收到必回，一行 `ack` 也算；终态必须显式写。
+4. **结论带证据**：命令输出 / 测试汇总行 / HTTP 状态码 / SQL 结果。收到必回，极简 `ack`（`# ` 标题行 + 元信息行，两行）也算；终态必须显式写。
 5. **拿不准就停**：业务口径不清在发现时就 `ask`，不先用 proposal 谈满两轮；技术方案分歧走 proposal，最多两轮，第 3 轮升级给人。
 6. **交付要落库**：产品代码批规则不变（pass 前可本地 `commit`、pass 后 push）。运维/文档批 closing 前须把本批结论文档（或可复跑探针）提交到批所属仓库，或在 closing 写明「无入库」及理由。通道与运行态不为留档义务而提交。细则见 §16.1。
 
@@ -58,11 +58,14 @@ agents connection/
 
 ## 3. 消息格式
 
-### 3.1 元信息行（每封信第一行）
+### 3.1 标题行 + 元信息行（每封的最前两行）
 
-```text
+```markdown
+# 一句话标题（看板列表就取这一行——不能省）
 > 回 0000 · task=T-001 · type=task · owner=operator · round=1 · verdict=pending
 ```
+
+- 第一行必须是 `# ` 标题，第二行是元信息行。缺标题行，看板流水会显示「（无标题）」。
 
 | 字段 | 取值 |
 |---|---|
@@ -73,7 +76,7 @@ agents connection/
 | `verdict` | `pending / pass / fail / pass-with-notes`（非审核信写 `n-a`） |
 
 - 类型只有这 9 个。不用 `closed`、`rejected`。
-- `ack` 只有一行，没有七段。对 `ack` 不回。
+- `ack` 只有两行（`# ` 标题行 + 元信息行），没有七段。**标题行不能省**。对 `ack` 不回。
 - `blocked` 写：卡在哪、已试过什么、需要谁给什么。
 - `probe` / `closing` 是 `progress` 的 `state`。`done=1` 只用于 pass 后收尾。
 
@@ -276,7 +279,7 @@ pwsh -NoProfile -File .\channel.ps1 -Mode Ack -Agent operator -Id 0005
 | 消息类型 | 是否必回 |
 |---|---|
 | 交付、提问、`review`、`ask`、需要决策 | 必回，带证据 |
-| 纯通知 / 开工 `ack` / `progress` | 一行 `回 NNNN · ack`（progress 可以不回） |
+| 纯通知 / 开工 `ack` / `progress` | 两行：`# ack · <一句话>` + `> 回 NNNN · type=ack`（progress 可以不回） |
 | 对 `ack` 的回复 | 不回 |
 | 对 `verdict` 的回复 | 不回；fail 后按新的 review 继续 |
 

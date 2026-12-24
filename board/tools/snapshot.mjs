@@ -63,7 +63,9 @@ function buildSpace(spacePath) {
     if (!e) continue;
     const meta = letterMeta(dir, e.file);
     entries.push({ id: e.id, at: e.at, from: e.from, to: e.to, topic: e.topic, file: e.file,
-      type: meta ? meta.type : 'missing', title: meta ? meta.title : '无法解析（md 缺失）',
+      type: meta ? meta.type : 'missing',
+      // md 没写 `# ` 标题行（常见于只有元信息行的 ack）→ 用索引 topic 兜底，别显示空标题
+      title: meta ? (meta.title || ('（无标题）' + (e.topic ? ' · ' + e.topic : ''))) : '无法解析（md 缺失）',
       detail: meta ? meta.detail : [], exists: !!meta });
   }
   const last = entries.length ? entries[entries.length - 1] : null;
