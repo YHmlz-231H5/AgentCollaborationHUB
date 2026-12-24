@@ -53,6 +53,25 @@ function fmtTime(at: string): string {
   return (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
 
+function fmtDur(m: number): string {
+  if (!m) return '0 分钟';
+  if (m < 60) return m + ' 分钟';
+  const h = Math.floor(m / 60); const r = m % 60;
+  return r ? h + ' 小时 ' + r + ' 分' : h + ' 小时';
+}
+
+function fmtAgo(min: number): string {
+  if (min < 1) return '刚刚';
+  if (min < 60) return min + ' 分钟前';
+  if (min < 1440) return Math.floor(min / 60) + ' 小时前';
+  return Math.floor(min / 1440) + ' 天前';
+}
+
+function fmtStamp(ms: number | null): string {
+  if (!ms) return '—';
+  return fmtTime(new Date(ms).toISOString());
+}
+
 export default function App() {
   const [spaces, setSpaces] = useState<SpaceSummary[]>([]);
   const [revision, setRevision] = useState('');
@@ -68,6 +87,9 @@ export default function App() {
   const activeRef = useRef<string | null>(null);
   const [layout, setLayout] = useState<Layout>(loadLayout);
   const [dragging, setDragging] = useState<'left' | 'mid' | null>(null);
+  const [copiedPath, setCopiedPath] = useState<string | null>(null);
+  const [spaceMenu, setSpaceMenu] = useState<{ path: string; left: number; top: number } | null>(null);
+  const closeMenuTimer = useRef<number | null>(null);
 
   const loadSpaces = useCallback(async () => {
     try {
@@ -200,6 +222,33 @@ export default function App() {
     }
   };
 
+  // 三点「⋯」悬浮弹窗：固定定位（不被 aside 的滚动裁掉）
+  const holdSpaceMenu = () => {
+    if (closeMenuTimer.current) { window.clearTimeout(closeMenuTimer.current); closeMenuTimer.current = null; }
+  };
+  const openSpaceMenu = (el: HTMLElement, path: string) => {
+    holdSpaceMenu();
+    const r = el.getBoundingClientRect();
+    const W = 248; const H = 232;
+    const left = Math.max(8, Math.min(r.right - W, window.innerWidth - W - 8));
+    let top = r.bottom + 4;
+    if (top + H > window.innerHeight - 8) top = Math.max(8, r.top - H - 4);
+    setSpaceMenu({ path, left, top });
+  };
+  const closeSpaceMenuSoon = () => {
+    holdSpaceMenu();
+    closeMenuTimer.current = window.setTimeout(() => setSpaceMenu(null), 160);
+  };
+  const copyPath = async (p: string) => {
+    try {
+      await navigator.clipboard.writeText(p);
+      setCopiedPath(p);
+      window.setTimeout(() => setCopiedPath((c) => (c === p ? null : c)), 1500);
+    } catch {
+      window.prompt('复制路径：', p);
+    }
+  };
+
   const entries = detail ? detail.entries.slice().reverse() : [];
 
   return (
@@ -268,20 +317,29 @@ export default function App() {
               role="button"
               tabIndex={0}
               onClick={() => setActivePath(s.path)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActivePath(s.path); } }}
+              onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setActivePath(s.path); } }}
             >
-              <div className="n">{s.name}</div>
-              <div className="p" title={s.path}>{shortPath(s.path)}</div>
-              <button
-                className="space-del"
-                title="从列表移除（不删文件）"
-                aria-label={'从列表移除 ' + s.name}
-                onClick={(ev) => { ev.stopPropagation(); void onRemoveSpace(s.path, s.name); }}
-                onKeyDown={(ev) => ev.stopPropagation()}
-              >×</button>
+              <div className="space-head">
+                <span className="n" title={s.path}>{s.name}</span>
+                <span
+                  className="space-more-wrap"
+                  onClick={(ev) => ev.stopPropagation()}
+                  onMouseEnter={(ev) => openSpaceMenu(ev.currentTarget as HTMLElement, s.path)}
+                  onMouseLeave={closeSpaceMenuSoon}
+                >
+                  <button
+                    className="space-more"
+                    type="button"
+                    title="更多信息"
+                    aria-label={'更多信息：' + s.name}
+                    onClick={(ev) => { ev.stopPropagation(); if (spaceMenu?.path === s.path) setSpaceMenu(null); else openSpaceMenu(ev.currentTarget.parentElement as HTMLElement, s.path); }}
+                  >⋯</button>
+                </span>
+              </div>
               <div className="s">
                 <span className={'badge b-' + s.status.key}>{s.status.label}</span>
-                <span> {s.count} 封 · {s.activeMin === null ? '-' : s.activeMin + ' 分钟前'}</span>
+                <span className="cnt">来信 <b>{s.count}</b></span>
+                <span className="ago">{s.activeMin === null ? '无来信' : '上一封 ' + fmtAgo(s.activeMin)}</span>
               </div>
             </div>
           ))}
@@ -307,7 +365,7 @@ export default function App() {
               <div className="kv">
                 <span>信件 <b>{detail.entries.length}</b></span>
                 <span>本单时长 <b>{detail.durationMin} 分钟</b></span>
-                <span>最近活动 <b>{detail.activeMin === null ? '-' : detail.activeMin + ' 分钟前'}</b></span>
+                <span>上一封 <b>{detail.activeMin === null ? '-' : fmtAgo(detail.activeMin)}</b></span>
               </div>
               {entries.map((e) => (
                 <div
@@ -361,6 +419,37 @@ export default function App() {
           )}
         </section>
       </main>
+
+      {spaceMenu && (() => {
+        const s = spaces.find((x) => x.path === spaceMenu.path);
+        if (!s) return null;
+        return (
+          <div
+            className="space-pop"
+            style={{ left: spaceMenu.left, top: spaceMenu.top }}
+            onClick={(ev) => ev.stopPropagation()}
+            onMouseEnter={holdSpaceMenu}
+            onMouseLeave={closeSpaceMenuSoon}
+          >
+            <div className="pop-path">{s.path}</div>
+            <div className="pop-actions">
+              <button type="button" className="pop-btn" onClick={() => void copyPath(s.path)}>
+                {copiedPath === s.path ? '已复制' : '复制路径'}
+              </button>
+              <button type="button" className="pop-btn danger" onClick={() => { setSpaceMenu(null); void onRemoveSpace(s.path, s.name); }}>
+                移出列表
+              </button>
+            </div>
+            <div className="pop-rows">
+              <div><span>本单时长</span><b>{fmtDur(s.durationMin)}</b></div>
+              <div><span>首封</span><b>{fmtStamp(s.firstAt)}</b></div>
+              <div><span>上一封</span><b>{fmtStamp(s.lastAt)}</b></div>
+              <div><span>最近编号</span><b>{s.last || '—'}</b></div>
+              <div><span>求助/阻塞</span><b>{s.pending} 封</b></div>
+            </div>
+          </div>
+        );
+      })()}
 
       {cfgOpen && <SettingsPanel onClose={() => setCfgOpen(false)} />}
       {kickOpen && (

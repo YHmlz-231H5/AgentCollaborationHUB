@@ -89,10 +89,13 @@ aside { padding: var(--s2); border-right: 1px solid var(--line); overflow: auto;
 .space:focus-visible, .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .space.on { border-color: var(--line-hi); border-left-color: var(--accent); background: var(--panel-hi); }
 .space .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.space .s { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: var(--fs-sm); color: var(--dim); }
+.space .s { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: var(--fs-xs); color: var(--dim); white-space: nowrap; }
+.space .s .badge { flex: none; }
+.space .s .cnt, .space .s .ago { overflow: hidden; text-overflow: ellipsis; }
+.space .s .cnt b { color: var(--fg); font-weight: 600; }
 
 /* ---------- 状态徽章 ---------- */
-.badge { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-xs); font-weight: 500; }
+.badge { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
 .badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .b-waiting { color: #ef7d7d; background: rgba(224, 90, 90, 0.14); }
 .b-review { color: #7cb3e0; background: rgba(91, 155, 213, 0.14); }
@@ -508,42 +511,46 @@ button.ghost:hover:not(:disabled) { background: #262626; border-color: var(--lin
 @container (max-width: 420px) {
   .dir { display: none; }
 }
-/* 空间卡：hover/选中时露出「×」移除按钮（只从 settings.spaces 移除，不删文件） */
-.space { position: relative; }
-.space .n { padding-right: 24px; }
-button.space-del {
-  position: absolute;
-  right: 6px;
-  top: 6px;
+/* 空间卡：三点「⋯」+ 悬浮信息卡（position:fixed 才不会被 aside 滚动裁掉） */
+.space-head { display: flex; align-items: center; gap: 6px; }
+.space-head .n { flex: 1; min-width: 0; }
+.space-more-wrap { flex: none; display: inline-flex; }
+button.space-more {
   width: 22px;
   height: 22px;
-  padding: 0;
+  padding: 0 0 4px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--dim-2);
-  font-size: 15px;
+  font-size: 18px;
   line-height: 1;
-  opacity: 0;
-  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+  letter-spacing: 0;
+  cursor: pointer;
+  opacity: 0.55;
 }
-.space:hover button.space-del, .space:focus-within button.space-del, .space.on button.space-del { opacity: 1; }
-button.space-del:hover { background: rgba(224, 90, 90, 0.18); color: #ef8d8d; }
-/* 空间卡路径行 + 详情区完整路径 */
-.space .p {
-  margin-top: 2px;
-  font-family: Consolas, "Cascadia Mono", monospace;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--dim-2);
-  white-space: normal;
-  word-break: break-all;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  user-select: text;
+.space:hover button.space-more, .space.on button.space-more, .space-more-wrap:focus-within button.space-more { opacity: 1; }
+button.space-more:hover { background: var(--panel-hi); color: var(--fg); }
+.space-pop {
+  position: fixed;
+  z-index: 50;
+  width: 248px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-hi);
+  border-radius: 8px;
+  background: #1e1e1e;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  font-size: var(--fs-sm);
+  cursor: default;
 }
+.space-pop .pop-path { font-family: Consolas, "Cascadia Mono", monospace; font-size: 11px; line-height: 1.5; color: var(--dim); word-break: break-all; user-select: text; }
+.space-pop .pop-actions { display: flex; gap: 6px; margin: 8px 0; }
+.space-pop button.pop-btn { flex: 1; padding: 4px 8px; border: 1px solid var(--line-hi); border-radius: 6px; background: var(--panel); color: var(--fg); font-size: var(--fs-xs); cursor: pointer; }
+.space-pop button.pop-btn:hover { background: var(--panel-hi); }
+.space-pop button.pop-btn.danger { color: #ef8d8d; border-color: rgba(224, 90, 90, 0.35); }
+.space-pop button.pop-btn.danger:hover { background: rgba(224, 90, 90, 0.16); }
+.space-pop .pop-rows div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-top: 1px dashed var(--line); color: var(--dim); }
+.space-pop .pop-rows b { color: var(--fg); font-weight: 600; }
 .detail-path {
   margin: -4px 0 8px;
   font-family: Consolas, "Cascadia Mono", monospace;

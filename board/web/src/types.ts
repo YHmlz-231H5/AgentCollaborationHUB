@@ -28,6 +28,8 @@ export interface SpaceSummary {
   activeMin: number | null;
   pending: number;
   last: string | null;
+  firstAt: number | null;
+  lastAt: number | null;
 }
 
 export interface SpaceDetail extends Omit<SpaceSummary, 'count' | 'last'> {

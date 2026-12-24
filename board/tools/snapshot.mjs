@@ -69,14 +69,14 @@ function buildSpace(spacePath) {
   const last = entries.length ? entries[entries.length - 1] : null;
   const firstAt = entries.length ? Date.parse(entries[0].at) : null;
   const lastAt = entries.length ? Date.parse(entries[entries.length - 1].at) : null;
-  let status = { key: 'idle', label: '空闲' };
+  let status = { key: 'idle', label: '空闲中' };
   if (last) {
-    if (last.type === 'ask' || last.type === 'blocked') status = { key: 'waiting', label: '等人拍板' };
+    if (last.type === 'ask' || last.type === 'blocked') status = { key: 'waiting', label: '待拍板' };
     else if (last.type === 'review') status = { key: 'review', label: '等审核' };
     else {
       const ages = [heartbeatAge(spacePath, 'operator'), heartbeatAge(spacePath, 'reviewer')].filter(function (x) { return x !== null; });
       if (ages.length === 0) status = { key: 'active', label: '进行中' };
-      else if (ages.every(function (a) { return a > 600; })) status = { key: 'stale', label: '可能没人听' };
+      else if (ages.every(function (a) { return a > 600; })) status = { key: 'stale', label: '断线中' };
       else status = { key: 'active', label: '进行中' };
     }
   }

@@ -79,6 +79,7 @@ function spacesPayload() {
     const sp = buildSpace(p);
     return { path: sp.path, name: sp.name, status: sp.status, count: sp.entries.length,
       durationMin: sp.durationMin, activeMin: sp.activeMin, pending: sp.pending,
+      firstAt: sp.firstAt, lastAt: sp.lastAt,
       last: sp.entries.length ? sp.entries[sp.entries.length - 1].id : null };
   });
   return { spaces: spaces, revision: revisionOf() };
