@@ -86,6 +86,9 @@ aside { padding: var(--s2); border-right: 1px solid var(--line); overflow: auto;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .space:hover { background: var(--panel-hi); }
+.space { user-select: none; }
+.space.dragging { opacity: 0.45; }
+.space:active { cursor: grabbing; }
 .space:focus-visible, .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .space.on { border-color: var(--line-hi); border-left-color: var(--accent); background: var(--panel-hi); }
 .space .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

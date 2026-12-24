@@ -30,7 +30,7 @@ function revisionOf() { try { const s = statSync(SETTINGS); return String(s.mtim
 function hostOk(req) { const h = String(req.headers.host || ''); return h === '127.0.0.1:' + PORT || h === 'localhost:' + PORT; }
 function originOk(req) { const o = req.headers.origin; if (!o) return true; return o === 'http://127.0.0.1:' + PORT || o === 'http://localhost:' + PORT; }
 
-const ALLOWED = ['version','spaces','screens','soundSeconds','chimeIntervalMs','volumePercent','alertTypes','snoozeMinutes','quietHours','autoStart','pausedUntil','pushProvider','pushUrl','pushKey','pollSeconds'];
+const ALLOWED = ['version','spaces','screens','soundSeconds','chimeIntervalMs','volumePercent','alertTypes','snoozeMinutes','quietHours','autoStart','pausedUntil','pushProvider','pushUrl','pushKey','pollSeconds','spaceNames'];
 
 function validateSettings(s) {
   const errs = [];
@@ -49,6 +49,13 @@ function validateSettings(s) {
   if (s.pushProvider !== 'none') {
     if (typeof s.pushUrl !== 'string' || !/^https?:\/\//.test(s.pushUrl)) errs.push('pushUrl 必须是 http(s) 地址');
     if (s.pushProvider === 'bark' && !String(s.pushKey || '').trim()) errs.push('bark 需要 pushKey');
+  }
+  if (s.spaceNames !== undefined) {
+    if (!s.spaceNames || typeof s.spaceNames !== 'object' || Array.isArray(s.spaceNames)) errs.push('spaceNames 必须是对象');
+    else for (const k of Object.keys(s.spaceNames)) {
+      const v = s.spaceNames[k];
+      if (typeof v !== 'string' || !v.trim() || v.length > 40) errs.push('spaceNames 的名字必须是 1-40 字');
+    }
   }
   if (!Array.isArray(s.spaces)) errs.push('spaces 必须是数组');
   else {
@@ -75,9 +82,10 @@ function settingsPayload() {
 function spacesPayload() {
   const s = readJson(SETTINGS) || {};
   const list = Array.isArray(s.spaces) ? s.spaces : [];
+  const names = (s.spaceNames && typeof s.spaceNames === 'object') ? s.spaceNames : {};
   const spaces = list.map(function (p) {
     const sp = buildSpace(p);
-    return { path: sp.path, name: sp.name, status: sp.status, count: sp.entries.length,
+    return { path: sp.path, name: names[p] || sp.name, status: sp.status, count: sp.entries.length,
       durationMin: sp.durationMin, activeMin: sp.activeMin, pending: sp.pending,
       firstAt: sp.firstAt, lastAt: sp.lastAt,
       last: sp.entries.length ? sp.entries[sp.entries.length - 1].id : null };
@@ -442,6 +450,7 @@ async function handle(req, res) {
     const list = Array.isArray(s.spaces) ? s.spaces : [];
     if (!list.some(function (x) { return resolve(x) === resolve(target); })) return json(res, 404, { error: '不在监视列表里' });
     const sp = buildSpace(target);
+    if (s.spaceNames && typeof s.spaceNames[target] === 'string' && s.spaceNames[target].trim()) sp.name = s.spaceNames[target];
     for (const e of sp.entries) { try { e.body = readFileSync(join(sp.dir, e.file), 'utf8').slice(0, 20000); } catch (err) { e.body = ''; } }
     return json(res, 200, { space: sp });
   }

@@ -54,4 +54,6 @@ export interface RemindSettings {
   pushUrl: string;
   pushKey: string;
   pollSeconds: number;
+  /** 自定义空间名：path -> 显示名（可选，旧 settings 没有这个键） */
+  spaceNames?: Record<string, string>;
 }

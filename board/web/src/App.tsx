@@ -108,6 +108,11 @@ export default function App() {
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const [spaceMenu, setSpaceMenu] = useState<{ path: string; left: number; top: number } | null>(null);
   const closeMenuTimer = useRef<number | null>(null);
+  const [dragPath, setDragPath] = useState<string | null>(null);
+  const dragPathRef = useRef<string | null>(null);
+  const dragOrderRef = useRef<string[]>([]);
+  const spacesRef = useRef<SpaceSummary[]>([]);
+  spacesRef.current = spaces;
 
   const loadSpaces = useCallback(async () => {
     try {
@@ -267,6 +272,68 @@ export default function App() {
     }
   };
 
+  // 重命名：存 settings.spaceNames（path -> 显示名）；留空 = 恢复目录名
+  const renameSpace = async (path: string, current: string) => {
+    const val = window.prompt('给这个空间起个名字（留空 = 恢复原名）\n' + path, current);
+    if (val === null) return;
+    const name = val.trim().slice(0, 40);
+    try {
+      const cfg = await getSettings();
+      const map: Record<string, string> = Object.assign({}, cfg.settings.spaceNames || {});
+      if (name) map[path] = name; else delete map[path];
+      await saveSettings(cfg.revision, { spaceNames: map });
+      await loadSpaces();
+      if (activePath === path) void loadDetail(path);
+    } catch (e: any) {
+      if (e.status === 409) alert('配置刚被别的程序改了，请再试一次。');
+      else alert('重命名失败：' + (e.payload?.error || e.message));
+    }
+  };
+
+  // 拖拽换位：拖动中即时 reorder，松手才落盘（PUT spaces 顺序）
+  const onCardDragStart = (e: React.DragEvent, path: string) => {
+    if ((e.target as HTMLElement).closest('button, .space-more-wrap')) { e.preventDefault(); return; }
+    dragPathRef.current = path;
+    dragOrderRef.current = spacesRef.current.map((x) => x.path);
+    setDragPath(path);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', path);
+  };
+  const onCardDragOver = (e: React.DragEvent, overPath: string) => {
+    e.preventDefault();
+    const from = dragPathRef.current;
+    if (!from || from === overPath) return;
+    setSpaces((list) => {
+      const i = list.findIndex((x) => x.path === from);
+      const j = list.findIndex((x) => x.path === overPath);
+      if (i < 0 || j < 0 || i === j) return list;
+      const next = list.slice();
+      const [it] = next.splice(i, 1);
+      next.splice(j, 0, it);
+      spacesRef.current = next;
+      return next;
+    });
+  };
+  const onCardDragEnd = () => {
+    const from = dragPathRef.current;
+    dragPathRef.current = null;
+    setDragPath(null);
+    if (!from) return;
+    const before = dragOrderRef.current.join('\n');
+    const after = spacesRef.current.map((x) => x.path).join('\n');
+    if (before === after) return;
+    void (async () => {
+      try {
+        await saveSettings(revision, { spaces: spacesRef.current.map((x) => x.path) });
+        await loadSpaces();
+      } catch (e: any) {
+        if (e.status === 409) alert('配置刚被别的程序改了，请再拖一次。');
+        else alert('保存排序失败：' + (e.payload?.error || e.message));
+        void loadSpaces();
+      }
+    })();
+  };
+
   const entries = detail ? detail.entries.slice().reverse() : [];
 
   return (
@@ -331,14 +398,18 @@ export default function App() {
           {spaces.map((s) => (
             <div
               key={s.path}
-              className={'space' + (s.path === activePath ? ' on' : '')}
+              className={'space' + (s.path === activePath ? ' on' : '') + (dragPath === s.path ? ' dragging' : '')}
               role="button"
               tabIndex={0}
+              draggable
+              onDragStart={(e) => onCardDragStart(e, s.path)}
+              onDragOver={(e) => onCardDragOver(e, s.path)}
+              onDragEnd={onCardDragEnd}
               onClick={() => setActivePath(s.path)}
               onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setActivePath(s.path); } }}
             >
               <div className="space-head">
-                <span className="n" title={s.path}>{s.name}</span>
+                <span className="n" title={s.path + ' · 双击改名'} onDoubleClick={(e) => { e.stopPropagation(); void renameSpace(s.path, s.name); }}>{s.name}</span>
                 <span
                   className="space-more-wrap"
                   onClick={(ev) => ev.stopPropagation()}
@@ -455,6 +526,9 @@ export default function App() {
           >
             <div className="pop-path">{s.path}</div>
             <div className="pop-actions">
+              <button type="button" className="pop-btn" onClick={() => { setSpaceMenu(null); void renameSpace(s.path, s.name); }}>
+                重命名
+              </button>
               <button type="button" className="pop-btn" onClick={() => void copyPath(s.path)}>
                 {copiedPath === s.path ? '已复制' : '复制路径'}
               </button>
