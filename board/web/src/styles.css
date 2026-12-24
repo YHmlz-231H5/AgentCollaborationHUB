@@ -89,12 +89,12 @@ aside { padding: var(--s2); border-right: 1px solid var(--line); overflow: auto;
 .space:focus-visible, .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .space.on { border-color: var(--line-hi); border-left-color: var(--accent); background: var(--panel-hi); }
 .space .n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.space .s { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: var(--fs-xs); color: var(--dim); white-space: nowrap; }
+.space .s { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: var(--fs-xs); line-height: 16px; color: var(--dim); white-space: nowrap; }
 .space .s .badge { flex: none; }
-.space .s .cnt, .space .s .ago { display: inline-flex; align-items: center; gap: 3px; overflow: hidden; text-overflow: ellipsis; }
-.space .s .ico { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; opacity: 0.75; }
-.space .s .ago { color: var(--dim-2); }
-.space .s .cnt b { color: var(--fg); font-weight: 600; }
+/* 两组同构：图标 12×12 + 4px 间距 + 同字号 / 同字色 / 同字重；数字用等宽 tabular */
+.space .s .cnt, .space .s .ago { display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--dim); font-weight: 500; font-variant-numeric: tabular-nums; }
+.space .s .cnt b { color: inherit; font-weight: inherit; }
+.space .s .ico { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; opacity: 0.8; }
 
 /* ---------- 状态徽章 ---------- */
 .badge { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
