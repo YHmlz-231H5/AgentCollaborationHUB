@@ -108,6 +108,9 @@ export default function App() {
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const [spaceMenu, setSpaceMenu] = useState<{ path: string; left: number; top: number } | null>(null);
   const closeMenuTimer = useRef<number | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [addVal, setAddVal] = useState('');
+  const [addErr, setAddErr] = useState('');
   const [renameFor, setRenameFor] = useState<string | null>(null);
   const [renameVal, setRenameVal] = useState('');
   const [renameErr, setRenameErr] = useState('');
@@ -299,6 +302,21 @@ export default function App() {
     }
   };
 
+  // 左栏「＋ 添加空间」：粘贴路径 → 同一份 settings.spaces（服务端会校验有没有 CHANNEL.log）
+  const submitAddSpace = async () => {
+    const p = addVal.trim().replace(/^"|"$/g, '').replace(/[\\/]+$/, '');
+    if (!p) { setAddErr('路径不能为空'); return; }
+    try {
+      const cfg = await getSettings();
+      if (cfg.settings.spaces.includes(p)) { setAddErr('这个空间已经在列表里了。'); return; }
+      await saveSettings(cfg.revision, { spaces: [...cfg.settings.spaces, p] });
+      setAddOpen(false); setAddVal(''); setAddErr('');
+      await loadSpaces();
+      setActivePath(p);
+    } catch (e: any) {
+      setAddErr(e.payload?.errors?.join('；') || e.payload?.error || e.message || '添加失败');
+    }
+  };
   // 拖拽换位：拖动中即时 reorder，松手才落盘（PUT spaces 顺序）
   const onCardDragStart = (e: React.DragEvent, path: string) => {
     if (renameFor) { e.preventDefault(); return; }
@@ -455,6 +473,31 @@ export default function App() {
               </div>
             </div>
           ))}
+          <div className="space-addbox">
+            {addOpen ? (
+              <>
+                <input
+                  className="space-addinput"
+                  autoFocus
+                  value={addVal}
+                  placeholder="粘贴协作空间路径（含 agents connection）"
+                  aria-label="新协作空间路径"
+                  onChange={(e) => setAddVal(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') { e.preventDefault(); void submitAddSpace(); }
+                    if (e.key === 'Escape') { setAddOpen(false); setAddErr(''); }
+                  }}
+                />
+                {addErr && <div className="space-adderr">{addErr}</div>}
+                <div className="space-addrow">
+                  <button type="button" className="space-addbtn" onClick={() => void submitAddSpace()}>添加</button>
+                  <button type="button" className="space-addbtn" onClick={() => { setAddOpen(false); setAddErr(''); }}>取消</button>
+                </div>
+              </>
+            ) : (
+              <button type="button" className="space-addbtn" onClick={() => { setAddOpen(true); setAddVal(''); setAddErr(''); }}>＋ 添加空间</button>
+            )}
+          </div>
         </aside>
 
         <div
